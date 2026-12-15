@@ -25471,7 +25471,6 @@ S:	Maintained
 T:	git https://github.com/Meddax/taoyao-kernel-6.12.git
 F:	Documentation/ABI/testing/sysfs-class-mi-display
 F:	Documentation/ABI/testing/sysfs-class-qcom-battery
-F:	anykernel/
 F:	arch/arm64/boot/dts/vendor/qcom/*taoyao*
 F:	arch/arm64/boot/dts/vendor/qcom/*yupik*
 F:	arch/arm64/configs/taoyao_defconfig
