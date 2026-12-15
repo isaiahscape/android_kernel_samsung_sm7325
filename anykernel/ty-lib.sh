@@ -3,6 +3,9 @@
 # Xiaomi 12 Lite (taoyao) Linux 6.12 Transactional Installer Library
 # Sourced by anykernel.sh after tools/ak3-core.sh.
 
+TY_BOARD="taoyao";
+TY_BOARD_NAME="Xiaomi 12 Lite (taoyao)";
+TY_IS_AB=1;
 TY_BACKUPNAME=taoyao-6.12-backup;
 TY_STORES="/sdcard /storage/emulated/0 /data/media/0 /sdcard1 /external_sd /usb_otg /usbstorage";
 TY_LASTLOG="";
@@ -62,7 +65,8 @@ ty_sync_bdir_log() {
 
 ty_cleanup() {
   local m;
-  for m in $TY_MOUNTS; do
+  for m in $TY_MOUNTS "$AKHOME"/stage/mnt_*; do
+    [ -d "$m" ] || continue;
     umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null || true;
     rmdir "$m" 2>/dev/null || true;
   done;
@@ -76,7 +80,7 @@ ty_abort_clean() {
     shift;
   done;
   ty_print "Nothing was written." "Aborting...";
-  ty_meta "taoyao-result: abort-clean";
+  ty_meta "${TY_BOARD}-result: abort-clean";
   ty_sync_bdir_log;
   ty_cleanup;
   exit 1;
@@ -128,31 +132,125 @@ ty_find_part() {
 }
 
 ty_init() {
+  local krel="";
+  if [ -s "$AKHOME/vmods/kernel.release" ]; then
+    krel=$(head -n 1 "$AKHOME/vmods/kernel.release" | tr -d '\r ');
+  fi;
+  case "$krel" in
+    6.12.*-m52xq*)
+      TY_BOARD="m52xq";
+      TY_BOARD_NAME="Samsung Galaxy M52 5G (m52xq)";
+      TY_IS_AB=0;
+      ;;
+    *)
+      TY_BOARD="taoyao";
+      TY_BOARD_NAME="Xiaomi 12 Lite (taoyao)";
+      TY_IS_AB=1;
+      ;;
+  esac;
+  TY_BACKUPNAME="${TY_BOARD}-6.12-backup";
   TY_STAMP=$(date -u +%Y%m%d-%H%M%S 2>/dev/null || date +%Y%m%d-%H%M%S);
   TY_RUN="${TY_STAMP}-$$";
   : > "$AKHOME/install.log";
   case "$AKHOME" in
     */ak)
-      TY_ALTLOG="${AKHOME%/ak}/taoyao-6.12-last.log";
+      TY_ALTLOG="${AKHOME%/ak}/${TY_BOARD}-6.12-last.log";
       : > "$TY_ALTLOG" 2>/dev/null || TY_ALTLOG="";
       ;;
   esac;
   TY_LASTLOG="";
   for _ld in /tmp /dev/tmp /data/local/tmp; do
     if [ -d "$_ld" ] && [ -w "$_ld" ]; then
-      TY_LASTLOG="$_ld/taoyao-6.12-last.log";
+      TY_LASTLOG="$_ld/${TY_BOARD}-6.12-last.log";
       : > "$TY_LASTLOG" 2>/dev/null && break;
       TY_LASTLOG="";
     fi;
   done;
-  ty_meta "taoyao-run: $TY_RUN";
+  ty_meta "${TY_BOARD}-run: $TY_RUN";
   ty_print "============================================";
-  ty_print "  Xiaomi 12 Lite (taoyao) - Linux 6.12";
+  ty_print "  $TY_BOARD_NAME - Linux 6.12";
   ty_print "============================================";
 }
 
 ty_check_device() {
-  local dev_ok=0 cur_dev="" gp v dtf clf;
+  local dev_ok=0 cur_dev="" gp v dtf clf rev="";
+  if [ "$TY_BOARD" = "m52xq" ]; then
+    if [ -n "${TY_TEST_DEVICE:-}" ]; then
+      case "$TY_TEST_DEVICE" in m52xq|m52xq_*|m52xqxx|m52xqins|SM-M526B|SM-M526BR) dev_ok=1;; esac;
+      cur_dev="$TY_TEST_DEVICE";
+    elif [ -n "${TY_TEST_MODE:-}" ]; then
+      return 0;
+    else
+      if command -v getprop >/dev/null 2>&1; then
+        for gp in ro.product.device ro.build.product ro.product.vendor.device ro.vendor.product.device \
+                  ro.product.odm.device ro.product.system.device ro.lineage.device; do
+          v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+          [ -n "$cur_dev" ] || cur_dev="$v";
+          case "$v" in m52xq|m52xq_*|m52xq*) dev_ok=1; break;; esac;
+        done;
+        if [ "$dev_ok" -eq 0 ]; then
+          v=$(getprop ro.twrp.target.devices 2>/dev/null | tr -d '\r');
+          printf '%s\n' "$v" | grep -qE '(^|,)m52xq($|_|,)' && dev_ok=1;
+        fi;
+        if [ "$dev_ok" -eq 0 ]; then
+          for gp in orangefox.system.fingerprint ro.build.fingerprint ro.vendor.build.fingerprint; do
+            v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+            case "$v" in */m52xq/*|*/m52xq:*) dev_ok=1; break;; esac;
+          done;
+        fi;
+        if [ "$dev_ok" -eq 0 ]; then
+          for gp in ro.product.model ro.product.vendor.model ro.product.odm.model ro.product.bootimage.model ro.boot.em.model; do
+            v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+            case "$v" in SM-M526B*) dev_ok=1; break;; esac;
+          done;
+        fi;
+        if [ "$dev_ok" -eq 0 ]; then
+          for gp in ro.bootloader ro.boot.bootloader; do
+            v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+            case "$v" in M526B*) dev_ok=1; break;; esac;
+          done;
+        fi;
+      fi;
+      for dtf in /proc/device-tree/model /sys/firmware/devicetree/base/model; do
+        if [ "$dev_ok" -eq 0 ] && [ -r "$dtf" ] && tr '\0' ' ' < "$dtf" 2>/dev/null | grep -qiE 'm52xq|SM-M526B'; then
+          dev_ok=1;
+        fi;
+      done;
+      for clf in "${TY_PROC_BOOTCONFIG:-/proc/bootconfig}" "${TY_PROC_CMDLINE:-/proc/cmdline}"; do
+        if [ "$dev_ok" -eq 0 ] && [ -r "$clf" ] && grep -qiE 'm52xq|SM-M526B|M526B|SW83109_BF067XMM|S6E3FA9_AMB667UM36|S6E3HAB_AMB667AN01' "$clf" 2>/dev/null; then
+          dev_ok=1;
+        fi;
+      done;
+    fi;
+    if [ "$dev_ok" -ne 1 ]; then
+      ty_abort_clean "!! Unsupported device (${cur_dev:-unknown}): this kernel is only for $TY_BOARD_NAME.";
+    fi;
+    if [ -n "${TY_TEST_REVISION:-}" ]; then
+      rev="$TY_TEST_REVISION";
+    else
+      for clf in "${TY_PROC_BOOTCONFIG:-/proc/bootconfig}" "${TY_PROC_CMDLINE:-/proc/cmdline}"; do
+        if [ -z "$rev" ] && [ -r "$clf" ]; then
+          rev=$(tr ' ' '\n' < "$clf" 2>/dev/null | sed -n 's/^androidboot\.revision=\([0-9]*\).*/\1/p' | head -n 1);
+        fi;
+      done;
+      if [ -z "$rev" ] && command -v getprop >/dev/null 2>&1; then
+        for gp in ro.boot.revision ro.revision; do
+          v=$(getprop "$gp" 2>/dev/null | tr -d '\r ');
+          case "$v" in ''|*[!0-9]*) ;; *) rev="$v"; break;; esac;
+        done;
+      fi;
+    fi;
+    case "$rev" in
+      ''|*[!0-9]*) ;;
+      *)
+        if [ "$rev" -lt 5 ] || [ "$rev" -gt 32 ]; then
+          ty_abort_clean "!! Unsupported hardware revision $rev (this build targets M526B rev 5-32).";
+        fi;
+        ;;
+    esac;
+    return 0;
+  fi;
+
   if [ -n "${TY_TEST_DEVICE:-}" ]; then
     case "$TY_TEST_DEVICE" in taoyao|taoyao_*|taoyaogl) dev_ok=1;; esac;
     cur_dev="$TY_TEST_DEVICE";
@@ -196,7 +294,7 @@ ty_check_device() {
     done;
   fi;
   if [ "$dev_ok" -ne 1 ]; then
-    ty_abort_clean "!! Unsupported device (${cur_dev:-unknown}): this kernel is only for Xiaomi 12 Lite (taoyao).";
+    ty_abort_clean "!! Unsupported device (${cur_dev:-unknown}): this kernel is only for $TY_BOARD_NAME.";
   fi;
 }
 
@@ -233,13 +331,18 @@ ty_check_bootloader() {
 
 # Check whether an OTA update just switched the next-boot active slot in GPT/bootctl
 ty_slotflags() {
+  if [ "$TY_IS_AB" -eq 0 ]; then
+    SLOT="";
+    ty_meta "${TY_BOARD}-slot: non-ab";
+    return 0;
+  fi;
   local other next_idx next_slot disk lba_sz hdr_sig entries_lba num_ent ent_sz;
   case "$SLOT" in
     _a) other=_b;;
     _b) other=_a;;
     *) ty_abort_clean "!! Could not determine active A/B slot ($SLOT).";;
   esac;
-  ty_meta "taoyao-slot: $SLOT";
+  ty_meta "${TY_BOARD}-slot: $SLOT";
 
   if [ "${SLOT_SELECT:-}" = "inactive" ]; then
     ty_abort_clean "!! Flashing inactive slot is disabled to prevent mixed-slot bricks.";
@@ -325,10 +428,10 @@ ty_check_payload() {
   [ -s "$AKHOME/vmods/kernel.release" ] || ty_abort_clean "!! No 6.12 vmods/kernel.release in zip.";
   TY_KREL=$(head -n 1 "$AKHOME/vmods/kernel.release" | tr -d '\r ' );
   case "$TY_KREL" in
-    6.12.*-taoyao*) ;;
+    6.12.*-"$TY_BOARD"*) ;;
     *) ty_abort_clean "!! Bad kernel.release: $TY_KREL";;
   esac;
-  ty_meta "taoyao-kernel: $TY_KREL";
+  ty_meta "${TY_BOARD}-kernel: $TY_KREL";
 
   [ -s "$AKHOME/Image" ] || ty_abort_clean "!! No 6.12 Image in zip.";
   arm_magic=$(dd if="$AKHOME/Image" bs=1 skip=56 count=4 2>/dev/null);
@@ -568,6 +671,14 @@ ty_detect_rom() {
     elif v=$(ty_prop_from_files ro.derpfest.version $sys_props || ty_prop_from_files ro.matrixx.version $sys_props || ty_prop_from_files ro.rising.version $sys_props || ty_prop_from_files ro.cherish.version $sys_props || ty_prop_from_files ro.infinity.version $sys_props || true) && [ -n "$v" ]; then
       ic="AOSP-$v"; TY_ROM_VER="$v";
     fi;
+  fi;
+
+  if [ "$TY_BOARD" != "taoyao" ]; then
+    TY_IPA_STOCK="-1";
+    TY_AUDIO_STOCK="-1";
+    TY_DISPFEAT="keep";
+    ty_print "- ROM: ${TY_ROM_LABEL:-unknown}${TY_ROM_FPR:+ ($TY_ROM_FPR)}";
+    return 0;
   fi;
 
   # Detect MIUI/HyperOS custom derivatives (Greeshan, Xiaomi.eu, Pulse, EliteROM, weekly/port builds)
@@ -817,19 +928,19 @@ ty_filter_cmdline() {
       sysctl.kernel.firmware_config.force_sysfs_fallback=*) continue;;
       bpf_kver_spoof=*) continue;;
       ipam.uapi_stock=*)
-        if [ "$mode" = "vboot" ] && [ "$TY_IPA_STOCK" = "-1" ]; then
+        if [ "$TY_BOARD" = "taoyao" ] && [ "$mode" = "vboot" ] && [ "$TY_IPA_STOCK" = "-1" ]; then
           out="${out:+$out }$tok";
           keep_ipa=1;
         fi;
         continue;;
       machine_dlkm.fe_num_stock=*)
-        if [ "$mode" = "vboot" ] && [ "$TY_AUDIO_STOCK" = "-1" ]; then
+        if [ "$TY_BOARD" = "taoyao" ] && [ "$mode" = "vboot" ] && [ "$TY_AUDIO_STOCK" = "-1" ]; then
           out="${out:+$out }$tok";
           keep_aud=1;
         fi;
         continue;;
       xiaomi.displayfeature|xiaomi.displayfeature=*)
-        if [ "$mode" = "vboot" ] && [ "$TY_DISPFEAT" = "keep" ]; then
+        if [ "$TY_BOARD" = "taoyao" ] && [ "$mode" = "vboot" ] && [ "$TY_DISPFEAT" = "keep" ]; then
           out="${out:+$out }$tok";
           keep_df=1;
         fi;
@@ -839,15 +950,17 @@ ty_filter_cmdline() {
   done;
   if [ "$mode" = "vboot" ]; then
     out="${out:+$out }sysctl.kernel.firmware_config.force_sysfs_fallback=1";
-    if [ "$TY_DISPFEAT" = "1" ] && [ "$keep_df" -eq 0 ]; then
-      out="${out:+$out }xiaomi.displayfeature=1";
+    if [ "$TY_BOARD" = "taoyao" ]; then
+      if [ "$TY_DISPFEAT" = "1" ] && [ "$keep_df" -eq 0 ]; then
+        out="${out:+$out }xiaomi.displayfeature=1";
+      fi;
+      case "$TY_IPA_STOCK" in
+        0|1) [ "$keep_ipa" -eq 0 ] && out="${out:+$out }ipam.uapi_stock=$TY_IPA_STOCK";;
+      esac;
+      case "$TY_AUDIO_STOCK" in
+        0|1) [ "$keep_aud" -eq 0 ] && out="${out:+$out }machine_dlkm.fe_num_stock=$TY_AUDIO_STOCK";;
+      esac;
     fi;
-    case "$TY_IPA_STOCK" in
-      0|1) [ "$keep_ipa" -eq 0 ] && out="${out:+$out }ipam.uapi_stock=$TY_IPA_STOCK";;
-    esac;
-    case "$TY_AUDIO_STOCK" in
-      0|1) [ "$keep_aud" -eq 0 ] && out="${out:+$out }machine_dlkm.fe_num_stock=$TY_AUDIO_STOCK";;
-    esac;
   fi;
   printf '%s' "$out";
 }
@@ -920,43 +1033,49 @@ ty_stage_images() {
     ty_abort_clean "!! Failed to extract vendor_boot$SLOT ramdisk cpio.";
 
   old_cl=$(sed -n 's/^cmdline=//p' "$vb_dir/header" | head -n 1);
-  ty_check_mixed_slot "$rd_dir";
-  if [ "$TY_IPA_STOCK" = "-1" ] && ! printf '%s' "$old_cl" | grep -qE '(^|[[:space:]])ipam\.uapi_stock=[01]([[:space:]]|$)'; then
-    if [ "$TY_RD_KIND" = "stock" ]; then
-      TY_IPA_STOCK="-1";
-      TY_IPA_REASON="auto: stock vendor_boot ramdisk (kernel auto-detect)";
-      ty_print "- ROM & IPA UAPI: $TY_IPA_REASON";
-    elif [ "$TY_RD_KIND" = "custom" ]; then
-      TY_IPA_STOCK="0";
-      TY_IPA_REASON="0: inferred from custom vendor_boot ramdisk";
-      ty_print "- ROM & IPA UAPI: $TY_IPA_REASON";
+  if [ "$TY_BOARD" = "taoyao" ]; then
+    ty_check_mixed_slot "$rd_dir";
+    if [ "$TY_IPA_STOCK" = "-1" ] && ! printf '%s' "$old_cl" | grep -qE '(^|[[:space:]])ipam\.uapi_stock=[01]([[:space:]]|$)'; then
+      if [ "$TY_RD_KIND" = "stock" ]; then
+        TY_IPA_STOCK="-1";
+        TY_IPA_REASON="auto: stock vendor_boot ramdisk (kernel auto-detect)";
+        ty_print "- ROM & IPA UAPI: $TY_IPA_REASON";
+      elif [ "$TY_RD_KIND" = "custom" ]; then
+        TY_IPA_STOCK="0";
+        TY_IPA_REASON="0: inferred from custom vendor_boot ramdisk";
+        ty_print "- ROM & IPA UAPI: $TY_IPA_REASON";
+      fi;
     fi;
-  fi;
-  if [ "$TY_AUDIO_STOCK" = "-1" ] && ! printf '%s' "$old_cl" | grep -qE '(^|[[:space:]])machine_dlkm\.fe_num_stock=[01]([[:space:]]|$)'; then
-    TY_AUDIO_STOCK="1";
-    TY_AUDIO_REASON="1: default taoyao FE map (vendor_boot fallback)";
-    ty_print "- Audio FE PCM map: $TY_AUDIO_REASON";
-  fi;
-  if [ "$TY_DISPFEAT" = "keep" ]; then
-    if [ "$TY_RD_KIND" = "stock" ]; then
-      TY_DISPFEAT="1";
-    elif [ "$TY_RD_KIND" = "custom" ]; then
-      TY_DISPFEAT="0";
+    if [ "$TY_AUDIO_STOCK" = "-1" ] && ! printf '%s' "$old_cl" | grep -qE '(^|[[:space:]])machine_dlkm\.fe_num_stock=[01]([[:space:]]|$)'; then
+      TY_AUDIO_STOCK="1";
+      TY_AUDIO_REASON="1: default taoyao FE map (vendor_boot fallback)";
+      ty_print "- Audio FE PCM map: $TY_AUDIO_REASON";
+    fi;
+    if [ "$TY_DISPFEAT" = "keep" ]; then
+      if [ "$TY_RD_KIND" = "stock" ]; then
+        TY_DISPFEAT="1";
+      elif [ "$TY_RD_KIND" = "custom" ]; then
+        TY_DISPFEAT="0";
+      fi;
     fi;
   fi;
 
   # Clean stale 6.12 module directories, stray flat files, and dead 5.4 .ko payloads
   # (full stock vendor_boot.img is backed up before flashing; keep the empty 5.4-gki
-  # directory marker so subsequent 6.12 installs still identify a stock ramdisk.)
+  # directory marker on taoyao so subsequent 6.12 installs still identify a stock ramdisk.)
   rm -rf "$rd_dir/lib/modules/6.12"* "$rd_dir/first_stage_ramdisk/lib/modules/6.12"* 2>/dev/null || true;
   rm -f "$rd_dir/lib/modules/"*.ko "$rd_dir/lib/modules/modules."* \
         "$rd_dir/first_stage_ramdisk/lib/modules/"*.ko "$rd_dir/first_stage_ramdisk/lib/modules/modules."* 2>/dev/null || true;
-  for _gki in "$rd_dir/lib/modules/5.4-gki" "$rd_dir/first_stage_ramdisk/lib/modules/5.4-gki"; do
-    if [ -d "$_gki" ]; then
-      rm -f "$_gki/"*.ko "$_gki/modules."* 2>/dev/null || true;
-      : > "$_gki/.taoyao-stock-ramdisk";
-    fi;
-  done;
+  if [ "$TY_BOARD" = "taoyao" ]; then
+    for _gki in "$rd_dir/lib/modules/5.4-gki" "$rd_dir/first_stage_ramdisk/lib/modules/5.4-gki"; do
+      if [ -d "$_gki" ]; then
+        rm -f "$_gki/"*.ko "$_gki/modules."* 2>/dev/null || true;
+        : > "$_gki/.taoyao-stock-ramdisk";
+      fi;
+    done;
+  else
+    rm -rf "$rd_dir/lib/modules/5.4"* "$rd_dir/first_stage_ramdisk/lib/modules/5.4"* 2>/dev/null || true;
+  fi;
 
   mkdir -p "$rd_dir/lib/modules/$TY_KREL";
   cp -f "$AKHOME/vmods/"*.ko "$rd_dir/lib/modules/$TY_KREL/" || ty_abort_clean "!! Failed to stage kernel modules.";
@@ -964,16 +1083,18 @@ ty_stage_images() {
     [ -f "$AKHOME/vmods/$f" ] && cp -f "$AKHOME/vmods/$f" "$rd_dir/lib/modules/$TY_KREL/$f";
   done;
   : > "$rd_dir/lib/modules/$TY_KREL/modules.options";
-  case "$TY_IPA_STOCK" in
-    0|1)
-      printf 'options ipam uapi_stock=%s\n' "$TY_IPA_STOCK" >> "$rd_dir/lib/modules/$TY_KREL/modules.options";
-      ;;
-  esac;
-  case "$TY_AUDIO_STOCK" in
-    0|1)
-      printf 'options machine_dlkm fe_num_stock=%s\n' "$TY_AUDIO_STOCK" >> "$rd_dir/lib/modules/$TY_KREL/modules.options";
-      ;;
-  esac;
+  if [ "$TY_BOARD" = "taoyao" ]; then
+    case "$TY_IPA_STOCK" in
+      0|1)
+        printf 'options ipam uapi_stock=%s\n' "$TY_IPA_STOCK" >> "$rd_dir/lib/modules/$TY_KREL/modules.options";
+        ;;
+    esac;
+    case "$TY_AUDIO_STOCK" in
+      0|1)
+        printf 'options machine_dlkm fe_num_stock=%s\n' "$TY_AUDIO_STOCK" >> "$rd_dir/lib/modules/$TY_KREL/modules.options";
+        ;;
+    esac;
+  fi;
   [ -s "$rd_dir/lib/modules/$TY_KREL/modules.options" ] || rm -f "$rd_dir/lib/modules/$TY_KREL/modules.options";
   chmod 0755 "$rd_dir/lib" "$rd_dir/lib/modules" "$rd_dir/lib/modules/$TY_KREL" 2>/dev/null || true;
   chmod 0644 "$rd_dir/lib/modules/$TY_KREL/"* 2>/dev/null || true;
@@ -983,27 +1104,43 @@ ty_stage_images() {
   ty_print "- Installing $n_ko modules into lib/modules/$TY_KREL, $n_load in modules.load";
 
   # Copy touch, speaker amp, and haptic firmware blobs into vendor_boot ramdisk for early probe
-  local touch_fw_copied=0;
+  local touch_fw_copied=0 fw_list="" fw_dir="";
+  if [ "$TY_BOARD" = "m52xq" ]; then
+    fw_list="tfa98xx.cnt tsp_synaptics/s3908_m52xq_sdc.bin tsp_synaptics/s3908_m52xq_boe.bin";
+  else
+    fw_list="goodix_firmware_l9.bin goodix_cfg_group_l9.bin focaltech_ts_fw.bin tfa98xx.cnt aw8622x_haptic.bin";
+  fi;
   if [ -n "${TY_VENDOR_MP:-}" ] && [ -d "$TY_VENDOR_MP/firmware" ]; then
     mkdir -p "$rd_dir/lib/firmware";
     [ -d "$rd_dir/first_stage_ramdisk" ] && mkdir -p "$rd_dir/first_stage_ramdisk/lib/firmware";
-    for fw in goodix_firmware_l9.bin goodix_cfg_group_l9.bin focaltech_ts_fw.bin tfa98xx.cnt aw8622x_haptic.bin; do
+    for fw in $fw_list; do
       if [ -r "$TY_VENDOR_MP/firmware/$fw" ]; then
+        fw_dir=$(dirname "$fw");
+        if [ "$fw_dir" != "." ]; then
+          mkdir -p "$rd_dir/lib/firmware/$fw_dir";
+          chmod 0755 "$rd_dir/lib/firmware/$fw_dir" 2>/dev/null || true;
+        fi;
         cp -f "$TY_VENDOR_MP/firmware/$fw" "$rd_dir/lib/firmware/$fw";
         chmod 0644 "$rd_dir/lib/firmware/$fw" 2>/dev/null || true;
         if [ -d "$rd_dir/first_stage_ramdisk/lib/firmware" ]; then
+          if [ "$fw_dir" != "." ]; then
+            mkdir -p "$rd_dir/first_stage_ramdisk/lib/firmware/$fw_dir";
+            chmod 0755 "$rd_dir/first_stage_ramdisk/lib/firmware/$fw_dir" 2>/dev/null || true;
+          fi;
           cp -f "$TY_VENDOR_MP/firmware/$fw" "$rd_dir/first_stage_ramdisk/lib/firmware/$fw";
           chmod 0644 "$rd_dir/first_stage_ramdisk/lib/firmware/$fw" 2>/dev/null || true;
         fi;
         fw_copied=$((fw_copied + 1));
         case "$fw" in
-          goodix_*|focaltech_*) touch_fw_copied=$((touch_fw_copied + 1));;
+          goodix_*|focaltech_*|tsp_synaptics/*) touch_fw_copied=$((touch_fw_copied + 1));;
         esac;
       fi;
     done;
   fi;
-  if [ "$touch_fw_copied" -eq 0 ] && [ ! -r "$rd_dir/lib/firmware/goodix_firmware_l9.bin" ] && [ ! -r "$rd_dir/lib/firmware/focaltech_ts_fw.bin" ]; then
+  if [ "$TY_BOARD" = "taoyao" ] && [ "$touch_fw_copied" -eq 0 ] && [ ! -r "$rd_dir/lib/firmware/goodix_firmware_l9.bin" ] && [ ! -r "$rd_dir/lib/firmware/focaltech_ts_fw.bin" ]; then
     ty_print "! Note: Touch firmware could not be copied from /vendor/firmware (relying on sysfs fallback).";
+  elif [ "$TY_BOARD" = "m52xq" ] && [ "$fw_copied" -eq 0 ]; then
+    ty_print "! Note: Firmware blobs could not be copied from /vendor/firmware (relying on sysfs fallback).";
   fi;
 
   new_cl=$(ty_filter_cmdline vboot "$old_cl");
@@ -1068,7 +1205,7 @@ ty_stage_images() {
       ty_print "! WARNING: this kernel has SukiSU (KernelSU) built in, and Magisk" \
         "! stays in boot$SLOT: two root managers at once can break root or boot." \
         "! With Magisk or APatch flash the -noksu zip instead.";
-      ty_meta "taoyao-warning: ksu-over-magisk";
+      ty_meta "${TY_BOARD}-warning: ksu-over-magisk";
     fi;
     (cd "$b_dir" && magiskboot cpio ramdisk.raw "extract .backup/.magisk .magisk" >/dev/null 2>&1) || true;
     magiskboot hexpatch "$b_dir/kernel" 736B69705F696E697472616D6673 77616E745F696E697472616D6673 >/dev/null 2>&1 || true;
@@ -1229,7 +1366,7 @@ ty_pkzip_build() {
 
 ty_make_restore_zip() {
   local bdir="$1" bname="$2" rstage="$AKHOME/stage/rz" rzip rz_sha free_mb;
-  rzip="$bdir/taoyao-restore-${bname}.zip";
+  rzip="$bdir/${TY_BOARD}-restore-${bname}.zip";
   free_mb=$(ty_free_mb "$bdir");
   if [ -n "$free_mb" ] && [ "$free_mb" -lt 160 ] && [ -z "${TY_TEST_MODE:-}" ]; then
     return 0;
@@ -1243,7 +1380,7 @@ ty_make_restore_zip() {
   cp -f "$BIN/busybox" "$rstage/tools/busybox" || return 1;
   cp -f "$BIN/magiskboot" "$rstage/tools/magiskboot" || return 1;
   {
-    echo "device=taoyao";
+    echo "device=$TY_BOARD";
     for k in slot kernel date fingerprint boot_ramdisk replaced_by; do
       v=$(sed -n "s/^${k}=//p" "$bdir/info.txt" | head -n 1);
       echo "${k}=${v}";
@@ -1274,21 +1411,21 @@ ty_make_restore_zip() {
 }
 
 # ty_pstore_to_ram <dir>: copy the pstore records of the last boot to
-# <dir>/taoyao-pstore, readable without root (adb pull from recovery)
+# <dir>/<board>-pstore, readable without root (adb pull from recovery)
 ty_pstore_to_ram() {
   [ -z "${TY_TEST_MODE:-}" ] && [ -d /sys/fs/pstore ] && \
     [ -n "$(ls -A /sys/fs/pstore 2>/dev/null)" ] || return 0;
   [ -d "$1" ] && [ -w "$1" ] || return 0;
-  mkdir -p "$1/taoyao-pstore" 2>/dev/null && \
-    cp -rf /sys/fs/pstore/* "$1/taoyao-pstore/" 2>/dev/null && \
-    chmod 0755 "$1/taoyao-pstore" 2>/dev/null && \
-    chmod 0644 "$1/taoyao-pstore/"* 2>/dev/null || true;
+  mkdir -p "$1/${TY_BOARD}-pstore" 2>/dev/null && \
+    cp -rf /sys/fs/pstore/* "$1/${TY_BOARD}-pstore/" 2>/dev/null && \
+    chmod 0755 "$1/${TY_BOARD}-pstore" 2>/dev/null && \
+    chmod 0644 "$1/${TY_BOARD}-pstore/"* 2>/dev/null || true;
   return 0;
 }
 
 ty_pstore_ram_note() {
-  if [ -d "$1/taoyao-pstore" ] && [ -n "$(ls -A "$1/taoyao-pstore" 2>/dev/null)" ]; then
-    ty_print "- pstore logs exported to RAM: $1/taoyao-pstore (adb pull $1/taoyao-pstore)";
+  if [ -d "$1/${TY_BOARD}-pstore" ] && [ -n "$(ls -A "$1/${TY_BOARD}-pstore" 2>/dev/null)" ]; then
+    ty_print "- pstore logs exported to RAM: $1/${TY_BOARD}-pstore (adb pull $1/${TY_BOARD}-pstore)";
   fi;
   return 0;
 }
@@ -1359,8 +1496,8 @@ ty_backup() {
   if [ -n "$found" ]; then
     TY_BDIR="$found";
     rm -rf "$raw";
-    ty_print "- Backup of slot $SLOT (already there): $TY_BDIR";
-    ty_meta "taoyao-backup: $TY_BDIR";
+    ty_print "- Backup of ${SLOT:+slot $SLOT }${SLOT:-boot images }(already there): $TY_BDIR";
+    ty_meta "${TY_BOARD}-backup: $TY_BDIR";
     case "$found" in
       "$ram_tmp"/*) ty_pstore_ram_note "$ram_tmp";;
       *) ty_pstore_to_disk "${found%/*}";;
@@ -1432,10 +1569,15 @@ ty_backup() {
     echo "ipa_uapi_stock_reason=$TY_IPA_REASON";
     echo "audio_fe_num_stock_reason=$TY_AUDIO_REASON";
     echo "replaced_by=$TY_KREL";
-    echo "restore (fastboot, bootloader mode, from this folder):";
-    echo "  fastboot flash boot$SLOT boot.img";
-    echo "  fastboot flash vendor_boot$SLOT vendor_boot.img";
-    echo "  fastboot flash dtbo$SLOT dtbo.img";
+    if [ "$TY_BOARD" = "m52xq" ]; then
+      echo "restore (Download Mode / Heimdall, from this folder):";
+      echo "  heimdall flash --BOOT boot.img --VENDOR_BOOT vendor_boot.img --DTBO dtbo.img";
+    else
+      echo "restore (fastboot, bootloader mode, from this folder):";
+      echo "  fastboot flash boot$SLOT boot.img";
+      echo "  fastboot flash vendor_boot$SLOT vendor_boot.img";
+      echo "  fastboot flash dtbo$SLOT dtbo.img";
+    fi;
   } > "$bdir/info.txt";
 
   ty_print "- Making the restore zip...";
@@ -1443,15 +1585,15 @@ ty_backup() {
   sync;
 
   TY_BDIR="$bdir";
-  ty_print "- Backup of slot $SLOT: $TY_BDIR";
-  ty_meta "taoyao-backup: $TY_BDIR";
+  ty_print "- Backup of ${SLOT:+slot $SLOT }${SLOT:-partitions}: $TY_BDIR";
+  ty_meta "${TY_BOARD}-backup: $TY_BDIR";
 
   if [ -z "$disk_store" ]; then
     ty_print "!! The backup is only in RAM: $TY_BDIR";
     ty_print "!! Copy them to the PC before rebooting or flashing again:";
     ty_print "!!   PC: adb pull $TY_BDIR";
     ty_print "NOT INSTALLED YET - step 1 of 2 (flash this zip a second time to write)";
-    ty_meta "taoyao-result: step1";
+    ty_meta "${TY_BOARD}-result: step1";
     ty_sync_bdir_log;
     ty_cleanup;
     exit 0;
@@ -1496,10 +1638,10 @@ ty_rollback() {
   done;
   if [ "$ok" -eq 1 ]; then
     ty_print "Slot $SLOT is as it was before this zip." "Aborting...";
-    ty_meta "taoyao-result: abort-restored";
+    ty_meta "${TY_BOARD}-result: abort-restored";
   else
-    ty_print "!! SLOT $SLOT IS NOW HALF 6.12 AND WILL NOT BOOT — restore from $TY_BDIR via fastboot!";
-    ty_meta "taoyao-result: abort-dirty";
+    ty_print "!! SLOT $SLOT IS NOW HALF 6.12 AND WILL NOT BOOT — restore from $TY_BDIR via fastboot/heimdall!";
+    ty_meta "${TY_BOARD}-result: abort-dirty";
   fi;
   ty_sync_bdir_log;
   ty_cleanup;
@@ -1526,7 +1668,7 @@ ty_write_slot() {
   fi;
 
   ty_print "Done: boot${SLOT}, vendor_boot${SLOT} and dtbo${SLOT} written and read back.";
-  ty_meta "taoyao-result: done";
+  ty_meta "${TY_BOARD}-result: done";
   ty_sync_bdir_log;
   ty_cleanup;
 }

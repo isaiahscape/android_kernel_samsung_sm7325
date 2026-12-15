@@ -1,7 +1,7 @@
 #!/sbin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Restore saved boot, vendor_boot, and dtbo partition images for Xiaomi 12 Lite (taoyao).
+# Restore saved boot, vendor_boot, and dtbo partition images for SM7325 (taoyao / m52xq).
 
 rz_out() {
   while [ $# -gt 0 ]; do
@@ -12,12 +12,13 @@ rz_out() {
 }
 
 rz_fail_clean() {
+  local tag="${PROP_DEV:-taoyao}";
   while [ $# -gt 0 ]; do
     rz_out "$1";
     shift;
   done;
   rz_out "Nothing was written." "Aborting...";
-  rz_out "taoyao-result: restore-failed";
+  rz_out "${tag}-result: restore-failed";
   exit 1;
 }
 
@@ -50,10 +51,6 @@ rz_find_part() {
   return 1;
 }
 
-if [ ! -f "$RLOG" ] || ! grep -q '^taoyao-run: ' "$RLOG" 2>/dev/null; then
-  printf 'taoyao-run: %s-%s\n' "$(date -u +%Y%m%d-%H%M%S 2>/dev/null || date +%Y%m%d-%H%M%S)" "$$" > "$RLOG" 2>/dev/null || true;
-fi;
-
 [ -s "$W/restore.prop" ] && [ -s "$W/SHA256SUMS" ] || \
   rz_fail_clean "!! Missing restore.prop or SHA256SUMS in restore zip.";
 
@@ -62,39 +59,99 @@ RSLOT=$(rz_prop slot);
 SAVED_K=$(rz_prop kernel);
 SAVED_RD=$(rz_prop boot_ramdisk);
 
-case "$RSLOT" in
-  _a|_b) ;;
-  *) rz_fail_clean "!! Invalid slot '$RSLOT' in restore.prop.";;
+if [ ! -f "$RLOG" ] || ! grep -q "^${PROP_DEV:-taoyao}-run: " "$RLOG" 2>/dev/null; then
+  printf '%s-run: %s-%s\n' "${PROP_DEV:-taoyao}" "$(date -u +%Y%m%d-%H%M%S 2>/dev/null || date +%Y%m%d-%H%M%S)" "$$" > "$RLOG" 2>/dev/null || true;
+fi;
+
+case "$PROP_DEV" in
+  m52xq)
+    case "$RSLOT" in
+      "") ;;
+      *) rz_fail_clean "!! Invalid slot '$RSLOT' for m52xq in restore.prop.";;
+    esac;
+    rz_out "m52xq 6.12 port: RESTORE boot/vendor_boot/dtbo";
+    ;;
+  taoyao)
+    case "$RSLOT" in
+      _a|_b) ;;
+      *) rz_fail_clean "!! Invalid slot '$RSLOT' in restore.prop.";;
+    esac;
+    rz_out "Taoyao 6.12 port: RESTORE slot $RSLOT";
+    ;;
+  *)
+    rz_fail_clean "!! Unsupported restore device '${PROP_DEV:-unknown}'.";
+    ;;
 esac;
 
-rz_out "Taoyao 6.12 port: RESTORE slot $RSLOT";
-
 if [ -z "${TY_TEST_DEVICE:-}" ] && [ -d /sys/fs/pstore ] && [ -n "$(ls -A /sys/fs/pstore 2>/dev/null)" ]; then
-  if [ -d /tmp ] && [ -w /tmp ] && mkdir -p /tmp/taoyao-pstore 2>/dev/null && cp -rf /sys/fs/pstore/* /tmp/taoyao-pstore/ 2>/dev/null; then
-    chmod 0755 /tmp/taoyao-pstore 2>/dev/null || true;
-    chmod 0644 /tmp/taoyao-pstore/* 2>/dev/null || true;
-    rz_out "- pstore logs of the last 6.12 boot saved to /tmp/taoyao-pstore (adb pull /tmp/taoyao-pstore)";
+  if [ -d /tmp ] && [ -w /tmp ] && mkdir -p "/tmp/${PROP_DEV}-pstore" 2>/dev/null && cp -rf /sys/fs/pstore/* "/tmp/${PROP_DEV}-pstore/" 2>/dev/null; then
+    chmod 0755 "/tmp/${PROP_DEV}-pstore" 2>/dev/null || true;
+    chmod 0644 "/tmp/${PROP_DEV}-pstore/"* 2>/dev/null || true;
+    rz_out "- pstore logs of the last 6.12 boot saved to /tmp/${PROP_DEV}-pstore (adb pull /tmp/${PROP_DEV}-pstore)";
   fi;
   RSTAMP=$(date -u +%Y%m%d-%H%M%S 2>/dev/null || date +%Y%m%d-%H%M%S);
   for _ps in /sdcard /storage/emulated/0 /data/media/0 /sdcard1 /external_sd /usb_otg /usbstorage; do
-    if [ -d "$_ps/taoyao-6.12-backup" ] && [ -w "$_ps/taoyao-6.12-backup" ]; then
-      if mkdir -p "$_ps/taoyao-6.12-backup/pstore-restore-$RSTAMP" 2>/dev/null && \
-         cp -rf /sys/fs/pstore/* "$_ps/taoyao-6.12-backup/pstore-restore-$RSTAMP/" 2>/dev/null; then
-        chmod 0644 "$_ps/taoyao-6.12-backup/pstore-restore-$RSTAMP/"* 2>/dev/null || true;
-        rz_out "- pstore logs persisted to $_ps/taoyao-6.12-backup/pstore-restore-$RSTAMP";
+    if [ -d "$_ps/${PROP_DEV}-6.12-backup" ] && [ -w "$_ps/${PROP_DEV}-6.12-backup" ]; then
+      if mkdir -p "$_ps/${PROP_DEV}-6.12-backup/pstore-restore-$RSTAMP" 2>/dev/null && \
+         cp -rf /sys/fs/pstore/* "$_ps/${PROP_DEV}-6.12-backup/pstore-restore-$RSTAMP/" 2>/dev/null; then
+        chmod 0644 "$_ps/${PROP_DEV}-6.12-backup/pstore-restore-$RSTAMP/"* 2>/dev/null || true;
+        rz_out "- pstore logs persisted to $_ps/${PROP_DEV}-6.12-backup/pstore-restore-$RSTAMP";
         break;
       fi;
     fi;
   done;
 fi;
 
-if [ "$PROP_DEV" != "taoyao" ]; then
-  rz_fail_clean "!! This restore zip is for ${PROP_DEV:-unknown}, not this phone (taoyao).";
-fi;
-
-# Verify connected phone is taoyao (including OrangeFox/TWRP builds reporting ro.product.device=lahaina)
+# Verify connected phone matches PROP_DEV
 DEV_OK=0;
-if [ -n "${TY_TEST_DEVICE:-}" ]; then
+if [ "$PROP_DEV" = "m52xq" ]; then
+  if [ -n "${TY_TEST_DEVICE:-}" ]; then
+    case "$TY_TEST_DEVICE" in m52xq|m52xq_*|m52xqxx|m52xqins|SM-M526B|SM-M526BR) DEV_OK=1;; esac;
+    CUR_DEV="$TY_TEST_DEVICE";
+  else
+    CUR_DEV="";
+    if command -v getprop >/dev/null 2>&1; then
+      for gp in ro.product.device ro.build.product ro.product.vendor.device ro.vendor.product.device \
+                ro.product.odm.device ro.product.system.device ro.lineage.device; do
+        v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+        [ -n "$CUR_DEV" ] || CUR_DEV="$v";
+        case "$v" in m52xq|m52xq_*|m52xq*) DEV_OK=1;; esac;
+      done;
+      if [ "$DEV_OK" -eq 0 ]; then
+        v=$(getprop ro.twrp.target.devices 2>/dev/null | tr -d '\r');
+        printf '%s\n' "$v" | grep -qE '(^|,)m52xq($|_|,)' && DEV_OK=1;
+      fi;
+      if [ "$DEV_OK" -eq 0 ]; then
+        for gp in orangefox.system.fingerprint ro.build.fingerprint ro.vendor.build.fingerprint; do
+          v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+          case "$v" in */m52xq/*|*/m52xq:*) DEV_OK=1; break;; esac;
+        done;
+      fi;
+      if [ "$DEV_OK" -eq 0 ]; then
+        for gp in ro.product.model ro.product.vendor.model ro.product.odm.model ro.product.bootimage.model ro.boot.em.model; do
+          v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+          case "$v" in SM-M526B*) DEV_OK=1; break;; esac;
+        done;
+      fi;
+      if [ "$DEV_OK" -eq 0 ]; then
+        for gp in ro.bootloader ro.boot.bootloader; do
+          v=$(getprop "$gp" 2>/dev/null | tr -d '\r');
+          case "$v" in M526B*) DEV_OK=1; break;; esac;
+        done;
+      fi;
+    fi;
+    for dtf in /proc/device-tree/model /sys/firmware/devicetree/base/model; do
+      if [ "$DEV_OK" -eq 0 ] && [ -r "$dtf" ] && tr '\0' ' ' < "$dtf" 2>/dev/null | grep -qiE 'm52xq|SM-M526B'; then
+        DEV_OK=1;
+      fi;
+    done;
+    for clf in "${TY_PROC_BOOTCONFIG:-/proc/bootconfig}" "${TY_PROC_CMDLINE:-/proc/cmdline}"; do
+      if [ "$DEV_OK" -eq 0 ] && [ -r "$clf" ] && grep -qiE 'm52xq|SM-M526B|M526B|SW83109_BF067XMM|S6E3FA9_AMB667UM36|S6E3HAB_AMB667AN01' "$clf" 2>/dev/null; then
+        DEV_OK=1;
+      fi;
+    done;
+  fi;
+elif [ -n "${TY_TEST_DEVICE:-}" ]; then
   case "$TY_TEST_DEVICE" in taoyao|taoyao_*|taoyaogl) DEV_OK=1;; esac;
   CUR_DEV="$TY_TEST_DEVICE";
 else
@@ -135,7 +192,7 @@ else
     fi;
   done;
 fi;
-[ "$DEV_OK" -eq 1 ] || rz_fail_clean "!! This restore zip is for taoyao, not this phone (${CUR_DEV:-unknown}).";
+[ "$DEV_OK" -eq 1 ] || rz_fail_clean "!! This restore zip is for $PROP_DEV, not this phone (${CUR_DEV:-unknown}).";
 
 # Verify bootloader is unlocked
 VBS=""; VDS="";
@@ -175,8 +232,8 @@ HB_NOW=$(sha256sum "$DEV_BOOT" 2>/dev/null | awk '{ print $1 }');
 HV_NOW=$(sha256sum "$DEV_VBOOT" 2>/dev/null | awk '{ print $1 }');
 HD_NOW=$(sha256sum "$DEV_DTBO" 2>/dev/null | awk '{ print $1 }');
 if [ "$HB_NOW" = "$HB_WANT" ] && [ "$HV_NOW" = "$HV_WANT" ] && [ "$HD_NOW" = "$HD_WANT" ]; then
-  rz_out "Slot $RSLOT already holds the saved images. Nothing to do.";
-  rz_out "taoyao-result: restored";
+  rz_out "Partitions${RSLOT:+ on slot $RSLOT} already hold the saved images. Nothing to do.";
+  rz_out "${PROP_DEV}-result: restored";
   exit 0;
 fi;
 
@@ -245,11 +302,11 @@ for item in "vendor_boot.img:$DEV_VBOOT:$HV_WANT:vendor_boot$RSLOT" \
   done;
   if [ "$ok_w" -ne 1 ]; then
     rz_out "!! Could not write: $lbl";
-    rz_out "taoyao-result: restore-failed";
+    rz_out "${PROP_DEV}-result: restore-failed";
     exit 1;
   fi;
 done;
 
-rz_out "Slot $RSLOT holds the saved images again (sha256 read back): kernel $SAVED_K. Reboot.";
-rz_out "taoyao-result: restored";
+rz_out "Partitions${RSLOT:+ on slot $RSLOT} hold the saved images again (sha256 read back): kernel $SAVED_K. Reboot.";
+rz_out "${PROP_DEV}-result: restored";
 exit 0;

@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+&{/} {
+	smd: samsung_mobile_device {
+		compatible = "simple-bus";
+	};
+};
+
+/* Common wiring verified against the M52 EU open overlay. */
+#include "a52sxq-pinctrl.dtsi"
+#include "a52sxq-pmic.dtsi"
+#include "a52sxq-thermal.dtsi"
+#include "camera/m52xq-sm7325-camera-sensor.dtsi"
+#include "display/m52xq-sm7325-sde-display.dtsi"
+#include "m52xq-audio-overlay.dtsi"
+#include "a52sxq-input.dtsi"
+#include "m52xq-touch.dtsi"
+#include "a52sxq-nfc.dtsi"
+#include "m52xq-fingerprint.dtsi"
+#include "a52sxq-vibrator.dtsi"
+#include "a52sxq-usb.dtsi"
+#include "a52sxq-storage.dtsi"
+#include "m52xq-power.dtsi"
+
+&msm_imem {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	upload_cause@66c {
+		compatible = "qcom,msm-imem-upload_cause";
+		reg = <0x66c 0x4>;
+	};
+};
+
+&qupv3_se1_i2c {
+	qcom,clk-freq-out = <1000000>;
+};
+
+&qupv3_se3_i2c {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "ok";
+	qcom,clk-freq-out = <400000>;
+};
+
+&qupv3_se4_i2c {
+	status = "ok";
+	qcom,clk-freq-out = <1000000>;
+};
+
+&qupv3_se8_i2c {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+	qcom,clk-freq-out = <400000>;
+};
+
+&pcie0 {
+	status = "disabled";
+};
+
+&pcie0_msi {
+	status = "disabled";
+};
+
+&pcie1 {
+	status = "disabled";
+};
+
+&pcie1_msi {
+	status = "disabled";
+};
+
+&wpss_pas {
+	firmware-name = "wpss.mdt";
+};
+
+&scmi {
+	status = "disabled";
+};
+
+&debugcc {
+	status = "disabled";
+};

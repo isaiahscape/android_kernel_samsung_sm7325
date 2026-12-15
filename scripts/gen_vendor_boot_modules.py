@@ -56,6 +56,10 @@ BOARD_REQUIRED_MODULES = {
         "stm_ts", "mfd_sm5714", "muic_sm5714", "pdic_sm5714", "sm5714-charger",
         "sm5714_fuelgauge", "sec-battery", "usb_notifier_qcom",
     ],
+    "CONFIG_MACH_SAMSUNG_M52XQ": [
+        "synaptics_ts", "mfd_sm5714", "muic_sm5714", "pdic_sm5714",
+        "sm5714-charger", "sm5714_fuelgauge", "sec-battery", "usb_notifier_qcom",
+    ],
 }
 
 # QMI clients open AF_QIPCRTR sockets dynamically via sock_create_kern(), so

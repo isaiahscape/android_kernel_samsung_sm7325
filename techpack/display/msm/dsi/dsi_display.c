@@ -7223,6 +7223,14 @@ static int dsi_display_prepare_dt_parser(struct dsi_display *display)
 				"qcom,dsi-default-panel", 0);
 		if (!panel_node)
 			DSI_INFO("%s default panel not found\n", display->display_type);
+#if defined(CONFIG_DISPLAY_SAMSUNG)
+		else {
+			strscpy(boot_disp->name, panel_node->name,
+				sizeof(boot_disp->name));
+			samsung_panel_initialize(boot_disp->name,
+						 prim ? DSI_PRIMARY : DSI_SECONDARY);
+		}
+#endif
 	}
 
 	display->panel_node = panel_node;

@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+#include "yupik-audio-overlay.dtsi"
+
+&bolero {
+	qcom,num-macros = <3>;
+};
+
+&wsa_macro {
+	status = "disabled";
+};
+
+&wsa883x_0221 {
+	status = "disabled";
+};
+
+&wsa883x_0222 {
+	status = "disabled";
+};
+
+&wsa_spkr_en1 {
+	status = "disabled";
+};
+
+&wsa_spkr_en2 {
+	status = "disabled";
+};
+
+&wsa_swr_gpios {
+	status = "disabled";
+};
+
+&wcd937x_codec {
+	status = "disabled";
+};
+
+&wcd937x_rx_slave {
+	status = "disabled";
+};
+
+&wcd937x_tx_slave {
+	status = "disabled";
+};
+
+&wcd938x_rx_slave {
+	status = "okay";
+};
+
+&wcd938x_tx_slave {
+	status = "okay";
+};
+
+&wcd938x_codec {
+	status = "ok";
+	qcom,cdc-micbias2-mv = <2800>;
+	qcom,swr-tx-port-params =
+		<OFFSET1_VAL0 LANE1>, <OFFSET1_VAL5 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>,
+		<OFFSET1_VAL0 LANE1>, <OFFSET1_VAL2 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>,
+		<OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>,
+		<OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>, <OFFSET1_VAL1 LANE0>;
+};
+
+&cdc_sec_mi2s_gpios {
+	status = "disabled";
+};
+
+&fsa4480 {
+	status = "disabled";
+};
+
+&aliases {
+	i2c1 = "/soc/qcom,qupv3_0_geni_se@9c0000/i2c@984000";
+};
+
+&tlmm {
+	m52xq_amp_pins: tfa98xx-default {
+		mux {
+			pins = "gpio55", "gpio63";
+			function = "gpio";
+		};
+
+		config {
+			pins = "gpio55", "gpio63";
+			bias-disable;
+		};
+	};
+};
+
+&qupv3_se1_i2c {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+	qcom,clk-freq-out = <1000000>;
+
+	m52xq_tfa98xx: amplifier@34 {
+		compatible = "nxp,tfa98xx";
+		reg = <0x34>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&m52xq_amp_pins>;
+		reset-gpio = <&tlmm 63 0>;
+		irq-gpio = <&tlmm 55 0>;
+		reset-polarity = <0>;
+	};
+};
+
+&soc {
+	sec-audio-sysfs {
+		compatible = "samsung,audio-sysfs";
+		audio,no-earjack;
+		audio,num-amp = <1>;
+	};
+};
+
+&q6core {
+	cdc_quin_mi2s_gpios: msm_cdc_pinctrl_quin {
+		compatible = "qcom,msm-cdc-pinctrl";
+		pinctrl-names = "aud_active", "aud_sleep";
+		pinctrl-0 = <&lpi_i2s1_sck_active &lpi_i2s1_ws_active
+				&lpi_i2s1_sd0_active &lpi_i2s1_sd1_active>;
+		pinctrl-1 = <&lpi_i2s1_sck_sleep &lpi_i2s1_ws_sleep
+				&lpi_i2s1_sd0_sleep &lpi_i2s1_sd1_sleep>;
+		qcom,lpi-gpios;
+		#gpio-cells = <0>;
+	};
+};
+
+&lpi_i2s1_sck_active {
+	config {
+		drive-strength = <4>;
+	};
+};
+
+&lpi_i2s1_ws_active {
+	config {
+		drive-strength = <4>;
+	};
+};
+
+&lpi_i2s1_sd0_active {
+	config {
+		drive-strength = <4>;
+	};
+};
+
+&lpi_i2s1_sd1_active {
+	config {
+		drive-strength = <4>;
+	};
+};
+
+&dai_mi2s4_rx {
+	qcom,msm-mi2s-lines = <2>;
+};
+
+&dai_mi2s4_tx {
+	qcom,msm-mi2s-lines = <1>;
+};
+
+&yupik_snd {
+	qcom,model = "lahaina-yupikidp-snd-card";
+	qcom,msm-mi2s-master = <1>, <1>, <1>, <1>, <1>, <1>;
+	qcom,tdm-max-slots = <8>;
+	qcom,wcd-disabled = <0>;
+	qcom,audio-routing =
+		"AMIC1", "Analog Mic1",
+		"Analog Mic1", "MIC BIAS1",
+		"AMIC2", "Analog Mic2",
+		"Analog Mic2", "MIC BIAS2",
+		"AMIC3", "Analog Mic3",
+		"Analog Mic3", "MIC BIAS1",
+		"AMIC4", "Analog Mic4",
+		"Analog Mic4", "MIC BIAS3",
+		"IN1_HPHL", "HPHL_OUT",
+		"IN2_HPHR", "HPHR_OUT",
+		"RX_TX DEC0_INP", "TX DEC0 MUX",
+		"RX_TX DEC1_INP", "TX DEC1 MUX",
+		"RX_TX DEC2_INP", "TX DEC2 MUX",
+		"RX_TX DEC3_INP", "TX DEC3 MUX",
+		"TX SWR_INPUT", "WCD_TX_OUTPUT",
+		"VA SWR_INPUT", "VA_SWR_CLK",
+		"VA SWR_INPUT", "WCD_TX_OUTPUT",
+		"VA_AIF1 CAP", "VA_SWR_CLK",
+		"VA_AIF2 CAP", "VA_SWR_CLK",
+		"VA_AIF3 CAP", "VA_SWR_CLK";
+	qcom,msm-mbhc-hphl-swh = <1>;
+	qcom,msm-mbhc-gnd-swh = <1>;
+	qcom,swr-dmic-max-devs = <0>;
+	qcom,cdc-dmic01-gpios;
+	qcom,cdc-dmic23-gpios;
+	qcom,cdc-dmic45-gpios;
+	qcom,sec-mi2s-gpios;
+	qcom,quin-mi2s-gpios = <&cdc_quin_mi2s_gpios>;
+	fsa4480-i2c-handle;
+	asoc-codec = <&stub_codec>, <&bolero>, <&wcd938x_codec>, <&m52xq_tfa98xx>;
+	asoc-codec-names = "msm-stub-codec.1", "bolero_codec",
+			   "wcd938x_codec", "m52xq-tfa98xx";
+	qcom,wsa-max-devs = <0>;
+	qcom,ext-disp-audio-rx = <0>;
+	qcom,msm_audio_ssr_devs = <&audio_apr>, <&q6core>, <&lpi_tlmm>,
+				  <&bolero>;
+};

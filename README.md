@@ -11,11 +11,11 @@ The tree is based on Meddax's [taoyao-kernel-6.12](https://github.com/Meddax/tao
 | Device | Codename | Model | Defconfig | Status |
 |---|---|---|---|---|
 | Galaxy A52s 5G | `a52sxq` | SM-A528B | `a52sxq_defconfig` | Boots to Android |
-| Galaxy M52 5G | `m52xq` | SM-M526B | - | Board target only, port in progress |
+| Galaxy M52 5G | `m52xq` | SM-M526B | `m52xq_defconfig` | AOSP bring-up for EU open rev 05–32 |
 | Galaxy A73 5G | `a73xq` | SM-A736B | - | Board target only, port in progress |
 | Xiaomi 12 Lite | `taoyao` | 2203129G | `taoyao_defconfig` | Inherited from the base tree |
 
-Each board has its own `MACH_SAMSUNG_*` target under the shared `MACH_SAMSUNG_SM7325` platform symbol, its own base DTB (`yupik-<board>.dtb`) and board DTBO (`<board>-sm7325-overlay.dtbo`) in [`arch/arm64/boot/dts/vendor/qcom`](arch/arm64/boot/dts/vendor/qcom).
+The Samsung build targets select the shared `MACH_SAMSUNG_SM7325` platform symbol. Each buildable board has its own base DTB (`yupik-<board>.dtb`) and board DTBO (`<board>-sm7325-overlay.dtbo`) in [`arch/arm64/boot/dts/vendor/qcom`](arch/arm64/boot/dts/vendor/qcom).
 
 ## Samsung Board Support
 
@@ -54,7 +54,29 @@ Primary build outputs for the Galaxy A52s 5G:
 
 The Samsung bootloader takes the base DTB only with its symbols (`-@`) and matches the board DTBO by `qcom,board-id = <0x22 N>`, where `N` may not be higher than the phone's hardware revision.
 
-The flashable installer in [`anykernel/`](anykernel/) is still the base tree's Xiaomi 12 Lite one.
+The flashable installer in [`anykernel/`](anykernel/) supports both the Xiaomi 12 Lite (`taoyao`) and the Galaxy M52 5G (`m52xq`, using [`anykernel/m52xq/anykernel.sh`](anykernel/m52xq/anykernel.sh) and [`scripts/package_m52xq.sh`](scripts/package_m52xq.sh)).
+
+### Galaxy M52 5G on AOSP
+
+Use `make O=out m52xq_defconfig` in the build above. The equivalent
+LineageOS device-tree setting is `TARGET_KERNEL_CONFIG := m52xq_defconfig`.
+The kernel and module load lists must come from the same build. Generate
+the first-stage lists with `scripts/gen_vendor_boot_modules.py --config
+out/.config` using the installed modules and their `depmod` metadata.
+
+| Build output | Android image |
+|---|---|
+| `out/arch/arm64/boot/Image` | `boot.img` kernel |
+| `out/arch/arm64/boot/dts/vendor/qcom/yupik-m52xq.dtb` | `vendor_boot.img` base DTB |
+| `out/arch/arm64/boot/dts/vendor/qcom/m52xq-sm7325-overlay.dtbo` | Entry in `dtbo.img` |
+
+The overlay follows [LineageOS's EU open rev 05 board data](https://github.com/LineageOS/android_kernel_samsung_sm7325/blob/9f7591664c86d438f729cf3cad888a11745a8fcf/arch/arm64/boot/dts/samsung/m52/m52xq/m52xq_eur_open_w00_r05.dts)
+with board ID `<0x22 5>` and revision range 5–32. The ROM must supply the
+matching M52 vendor firmware, including the SDC and BOE S3908 firmware
+and the `tfa98xx.cnt` speaker profile. Boot and peripheral operation
+still need validation on hardware. Earlier board revisions and the
+grip sensor and factory calibration drivers are outside this bring-up.
+
 
 ## Credits
 

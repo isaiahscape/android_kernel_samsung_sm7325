@@ -159,7 +159,12 @@ int cam_res_mgr_util_get_idx_from_shared_pctrl_gpio(
 	uint gpio)
 {
 	int index = 0;
-	struct cam_res_mgr_dt *dt = &cam_res->dt;
+	struct cam_res_mgr_dt *dt;
+
+	if (!cam_res)
+		return -EINVAL;
+
+	dt = &cam_res->dt;
 
 	for (index = 0; index < dt->num_shared_pctrl_gpio; index++) {
 		if (gpio == dt->shared_pctrl_gpio[index])
@@ -177,7 +182,12 @@ int cam_res_mgr_util_get_idx_from_shared_gpio(
 	uint gpio)
 {
 	int index = 0;
-	struct cam_res_mgr_dt *dt = &cam_res->dt;
+	struct cam_res_mgr_dt *dt;
+
+	if (!cam_res)
+		return -EINVAL;
+
+	dt = &cam_res->dt;
 
 	for (index = 0; index < dt->num_shared_gpio; index++) {
 		if (gpio == dt->shared_gpio[index])
@@ -443,6 +453,9 @@ int cam_res_mgr_gpio_request(struct device *dev, uint gpio,
 	int                          pctrl_idx = -1;
 	struct cam_gpio_res         *gpio_res = NULL;
 
+	if (!cam_res)
+		return gpio_request_one(gpio, flags, label);
+
 	mutex_lock(&cam_res->gpio_res_lock);
 	if (cam_res && cam_res->shared_gpio_enabled) {
 		gpio_res = cam_res_mgr_find_if_gpio_in_list(gpio);
@@ -581,6 +594,11 @@ static void cam_res_mgr_gpio_free(struct device *dev, uint gpio)
 	bool                   is_shared_pctrl_gpio = false;
 	int                    pctrl_idx = -1;
 
+	if (!cam_res) {
+		gpio_free(gpio);
+		return;
+	}
+
 	is_shared_pctrl_gpio =
 			cam_res_mgr_gpio_is_in_shared_pctrl_gpio(gpio);
 
@@ -661,6 +679,11 @@ int cam_res_mgr_gpio_set_value(unsigned int gpio, int value)
 	int rc = 0;
 	bool found = false;
 	struct cam_gpio_res *gpio_res = NULL;
+
+	if (!cam_res) {
+		gpio_set_value_cansleep(gpio, value);
+		return 0;
+	}
 
 	mutex_lock(&cam_res->gpio_res_lock);
 	if (cam_res && cam_res->shared_gpio_enabled) {

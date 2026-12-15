@@ -64,6 +64,18 @@ config PANEL_S6E3FC3_AMS646YD01_LO_FHD
 	  Samsung S6E3FC3 DDI with the AMS646YD01 1080x2400 DSC command mode
 	  panel of the Galaxy A52s 5G (a52sxq).
 
+config PANEL_S6E3FA9_AMB667UM36_FHD
+	bool "Samsung S6E3FA9 AMB667UM36 FHD panel"
+	depends on DISPLAY_SAMSUNG
+
+config PANEL_S6E3HAB_AMB667AN01_FHD
+	bool "Samsung S6E3HAB AMB667AN01 FHD panel"
+	depends on DISPLAY_SAMSUNG
+
+config PANEL_SW83109_BF067XMM_FHD
+	bool "BOE SW83109 BF067XMM FHD panel"
+	depends on DISPLAY_SAMSUNG
+
 config DRM_MSM_NO_MDP_WAKEUP
 	bool
 	depends on MSM_DRM

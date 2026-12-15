@@ -1,7 +1,7 @@
 #!/sbin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Standalone recovery / root update-binary for taoyao-restore-<dir>.zip
+# Standalone recovery / root update-binary for <board>-restore-<dir>.zip
 
 OUTFD=$2;
 ZIPFILE=$3;

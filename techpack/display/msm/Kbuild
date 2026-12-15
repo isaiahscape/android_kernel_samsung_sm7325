@@ -380,6 +380,15 @@ msm_drm-y += samsung/ss_dsi_panel_sysfs.o \
 	     samsung/PBA_BOOTING/ss_dsi_panel_PBA_BOOTING_fhd.o
 msm_drm-$(CONFIG_PANEL_S6E3FC3_AMS646YD01_LO_FHD) += samsung/S6E3FC3_AMS646YD01_LO/ss_dsi_panel_S6E3FC3_AMS646YD01_LO.o \
 	     samsung/SELF_DISPLAY/self_display_FC3.o
+msm_drm-$(CONFIG_PANEL_S6E3FA9_AMB667UM36_FHD) += \
+	samsung/S6E3FA9_AMB667UM36/ss_dsi_panel_S6E3FA9_AMB667UM36.o
+msm_drm-$(CONFIG_PANEL_S6E3HAB_AMB667AN01_FHD) += \
+	samsung/S6E3HAB_AMB667AN01/ss_dsi_panel_S6E3HAB_AMB667AN01.o \
+	samsung/SELF_DISPLAY/self_display_HAB_AMB667AN01.o \
+	samsung/MAFPC/ss_dsi_mafpc_HAB.o
+msm_drm-$(CONFIG_PANEL_SW83109_BF067XMM_FHD) += \
+	samsung/SW83109_BF067XMM/ss_dsi_panel_SW83109_BF067XMM.o \
+	samsung/SELF_DISPLAY/self_display_SW83109.o
 endif
 
 msm_drm-$(CONFIG_DRM_SDE_RSC) += sde_rsc.o \

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Board data from LineageOS sm7325 (9f7591664c86), m52xq_eur_open_w00_r05.dts.
+
+&smd {
+	fixed_regulator0: fixed_regulator@0 {
+		compatible = "regulator-fixed";
+		regulator-name = "fixed_regulator0";
+		gpio = <&tlmm 0x6a 0x0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ldo_gpio0>;
+		enable-active-high;
+	};
+};
+
+&tlmm {
+	synaptics_attn_irq: synaptics_attn_irq {
+
+		mux {
+			pins = "gpio81";
+			function = "gpio";
+		};
+
+		config {
+			pins = "gpio81";
+			input-enable;
+			bias-disable;
+		};
+	};
+
+	synaptics_attn_input: synaptics_attn_input {
+
+		mux {
+			pins = "gpio81";
+			function = "gpio";
+		};
+
+		config {
+			pins = "gpio81";
+			input-enable;
+			bias-pull-down;
+		};
+	};
+};
+
+&qupv3_se13_i2c {
+	#address-cells = <0x1>;
+	#size-cells = <0x0>;
+	status = "ok";
+
+	tsp_synaptics: touchscreen@4b {
+		status = "ok";
+		compatible = "synaptics,synaptics_ts";
+		reg = <0x4b>;
+		pinctrl-names = "on_state", "off_state";
+		pinctrl-0 = <&synaptics_attn_irq>;
+		pinctrl-1 = <&synaptics_attn_input>;
+		tsp_io_ldo-supply = <&L7C>;
+		tsp_avdd_ldo-supply = <&fixed_regulator0>;
+		sec,irq_gpio = <&tlmm 0x51 0x0>;
+		sec,project_name = "m52xq", "m52xq";
+		sec,bringup;
+		sec,ss_touch_num = <0x1>;
+		sec,area-size = <0x85 0x10a 0x155>;
+		sec,max_coords = <0x1000 0x1000>;
+		enable_settings_aot;
+		support_ear_detect_mode;
+		support_refresh_rate_mode;
+		support_open_short_test;
+		support_fod;
+		support_fod_lp_mode;
+		support_vrr;
+		sec,lcdid_mask = <0xff0000>;
+		sec,select_lcdid = <0x800000 0x10000>;
+		sec,firmware_name = "tsp_synaptics/s3908_m52xq_sdc.bin", "tsp_synaptics/s3908_m52xq_boe.bin";
+		sec,tclm_level = <0xff>;
+		sec,afe_base = <0x0>;
+		not_support_temp_noti;
+	};
+};
+
+&soc {
+	ss_touch {
+		compatible = "samsung,ss_touch";
+		ss_touch,numbers = <0x1>;
+	};
+};
+
+&tlmm {
+	ldo_gpio0: ldo_gpio0 {
+		pins = "gpio106";
+		function = "gpio";
+		output-high;
+		bias-disable;
+	};
+};
+
+&aliases {
+	i2c25 = "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a94000";
+};
+
+&L7C {
+	regulator-min-microvolt = <3300000>;
+	regulator-max-microvolt = <3300000>;
+};

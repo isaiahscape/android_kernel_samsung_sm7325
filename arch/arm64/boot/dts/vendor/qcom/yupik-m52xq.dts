@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+/dts-v1/;
+
+#include <dt-bindings/arm/msm/msm_ion_ids.h>
+#include "yupik.dtsi"
+#include "yupik-audio.dtsi"
+#include "yupik-sm7325-samsung-reserved-memory.dtsi"
+#include "yupik-ion.dtsi"
+
+/ {
+	model = "Qualcomm Technologies, Inc. Yupik SoC";
+	compatible = "qcom,yupik";
+	qcom,board-id = <0 0>;
+	dtbo-version = <0x0>;
+};
+
+#include "yupik-hlos.dtsi"
+&removed_mem {
+	reg = <0x0 0xc0000000 0x0 0x5f00000>;
+};
+
+&reserved_memory {
+	sec_debug_region@f0000000 {
+		compatible = "removed-dma-pool";
+		no-map;
+		reg = <0x0 0xf0000000 0x0 0x900000>;
+	};
+};

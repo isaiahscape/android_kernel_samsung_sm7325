@@ -2776,8 +2776,11 @@ static inline void ss_get_primary_panel_name_cmdline(char *panel_name)
 	size_t len;
 
 	pos = strnstr(dsi_display_primary, ":", sizeof(dsi_display_primary));
-	if (!pos)
+	if (!pos) {
+		strscpy(panel_name, boot_displays[DSI_PRIMARY].name,
+			MAX_CMDLINE_PARAM_LEN);
 		return;
+	}
 
 	len = (size_t) (pos - dsi_display_primary) + 1;
 
@@ -2790,8 +2793,11 @@ static inline void ss_get_secondary_panel_name_cmdline(char *panel_name)
 	size_t len;
 
 	pos = strnstr(dsi_display_secondary, ":", sizeof(dsi_display_secondary));
-	if (!pos)
+	if (!pos) {
+		strscpy(panel_name, boot_displays[DSI_SECONDARY].name,
+			MAX_CMDLINE_PARAM_LEN);
 		return;
+	}
 
 	len = (size_t) (pos - dsi_display_secondary) + 1;
 

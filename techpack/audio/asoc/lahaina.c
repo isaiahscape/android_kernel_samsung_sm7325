@@ -6462,7 +6462,7 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 #endif /* CONFIG_TARGET_PRODUCT_TAOYAO */
 };
 
-#if IS_ENABLED(CONFIG_SND_SOC_TFA9874)
+#if IS_ENABLED(CONFIG_SND_SOC_TFA9874) && IS_ENABLED(CONFIG_MACH_XIAOMI_TAOYAO)
 /*
  * taoyao (lahaina-yupikidp-snd-card / audio_platform_info_yupikidp.xml) uses
  * fe_num_stock=1 by default on both Stock HyperOS and custom ROMs, placing
@@ -7572,7 +7572,7 @@ static struct snd_soc_dai_link msm_afe_rxtx_lb_be_dai_link[] = {
 
 static struct snd_soc_dai_link msm_lahaina_dai_links[
 			ARRAY_SIZE(msm_common_dai_links) +
-#if IS_ENABLED(CONFIG_SND_SOC_TFA9874)
+#if IS_ENABLED(CONFIG_SND_SOC_TFA9874) && IS_ENABLED(CONFIG_MACH_XIAOMI_TAOYAO)
 			ARRAY_SIZE(msm_tfa98xx_fe_dai_links) +
 #endif
 			ARRAY_SIZE(msm_bolero_fe_dai_links) +
@@ -7806,10 +7806,15 @@ static bool msm_tfa98xx_codec_available(struct device *dev,
 	return available;
 }
 
+static struct snd_soc_dai_link_component m52xq_tfa98xx_codec[] = {
+	COMP_CODEC("m52xq-tfa98xx", "tfa98xx-aif-1-34"),
+};
+
 static void msm_tfa98xx_select_dai_links(struct snd_soc_card *card)
 {
 	struct snd_soc_dai_link *dai_link = card->dai_link;
 	bool tfa98xx = false;
+	bool m52xq_amp;
 	int i;
 
 	for (i = 0; i < ARRAY_SIZE(pri_mi2s_rx_tfa98xx_codecs); i++)
@@ -7817,9 +7822,16 @@ static void msm_tfa98xx_select_dai_links(struct snd_soc_card *card)
 						&pri_mi2s_rx_tfa98xx_codecs[i]))
 			tfa98xx = true;
 
-	/* the links still point to the msm_dailink.h component arrays here */
+	m52xq_amp = msm_tfa98xx_codec_available(card->dev,
+					       &m52xq_tfa98xx_codec[0]);
+	/* The links still point to their original component arrays here. */
 	for (i = 0; i < card->num_links; i++) {
-		if (tfa98xx && dai_link[i].codecs == pri_mi2s_rx_codecs) {
+		if (m52xq_amp &&
+		    (dai_link[i].id == MSM_BACKEND_DAI_QUINARY_MI2S_RX ||
+		     dai_link[i].id == MSM_BACKEND_DAI_QUINARY_MI2S_TX)) {
+			dai_link[i].codecs = m52xq_tfa98xx_codec;
+			dai_link[i].num_codecs = ARRAY_SIZE(m52xq_tfa98xx_codec);
+		} else if (tfa98xx && dai_link[i].codecs == pri_mi2s_rx_codecs) {
 			dai_link[i].codecs = pri_mi2s_rx_tfa98xx_codecs;
 			dai_link[i].num_codecs =
 				ARRAY_SIZE(pri_mi2s_rx_tfa98xx_codecs);
@@ -7836,12 +7848,14 @@ static void msm_tfa98xx_select_dai_links(struct snd_soc_card *card)
  * in static storage: the component arrays outlive a deferred probe.
  */
 static char msm_tfa98xx_dai_names[ARRAY_SIZE(pri_mi2s_rx_tfa98xx_codecs)][32];
+static char m52xq_tfa98xx_dai_name[32];
 
 static int msm_tfa98xx_fixup_dai_names(struct snd_soc_card *card)
 {
 	struct snd_soc_dai_link *dai_link = card->dai_link;
 	struct snd_soc_dai_link_component *codec;
 	struct i2c_client *client;
+	char *buf;
 	int i, j, k;
 
 	for (i = 0; i < card->num_links; i++) {
@@ -7853,7 +7867,11 @@ static int msm_tfa98xx_fixup_dai_names(struct snd_soc_card *card)
 				if (pri_mi2s_rx_tfa98xx_codecs[k].of_node ==
 				    codec->of_node)
 					break;
-			if (k == ARRAY_SIZE(pri_mi2s_rx_tfa98xx_codecs))
+			if (k < ARRAY_SIZE(pri_mi2s_rx_tfa98xx_codecs))
+				buf = msm_tfa98xx_dai_names[k];
+			else if (codec->of_node == m52xq_tfa98xx_codec[0].of_node)
+				buf = m52xq_tfa98xx_dai_name;
+			else
 				continue;
 
 			client = of_find_i2c_device_by_node(codec->of_node);
@@ -7862,15 +7880,16 @@ static int msm_tfa98xx_fixup_dai_names(struct snd_soc_card *card)
 					__func__, codec->of_node);
 				return -EPROBE_DEFER;
 			}
-			snprintf(msm_tfa98xx_dai_names[k],
-				 sizeof(msm_tfa98xx_dai_names[k]),
+			snprintf(buf, sizeof(m52xq_tfa98xx_dai_name),
 				 "tfa98xx-aif-%x-%x", client->adapter->nr,
 				 client->addr);
 			put_device(&client->dev);
 
-			codec->dai_name = msm_tfa98xx_dai_names[k];
-			pri_mi2s_rx_tfa98xx_codecs[k].dai_name =
-				msm_tfa98xx_dai_names[k];
+			codec->dai_name = buf;
+			if (k < ARRAY_SIZE(pri_mi2s_rx_tfa98xx_codecs))
+				pri_mi2s_rx_tfa98xx_codecs[k].dai_name = buf;
+			else
+				m52xq_tfa98xx_codec[0].dai_name = buf;
 			dev_dbg(card->dev, "%s: %s codec dai %s\n", __func__,
 				dai_link[i].name, codec->dai_name);
 		}
@@ -8010,7 +8029,7 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev, int w
 		       sizeof(msm_common_dai_links));
 		total_links += ARRAY_SIZE(msm_common_dai_links);
 
-#if IS_ENABLED(CONFIG_SND_SOC_TFA9874)
+#if IS_ENABLED(CONFIG_SND_SOC_TFA9874) && IS_ENABLED(CONFIG_MACH_XIAOMI_TAOYAO)
 		if (fe_num_stock) {
 			memcpy(msm_lahaina_dai_links + total_links,
 			       msm_tfa98xx_fe_dai_links,
@@ -8052,7 +8071,7 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev, int w
 		total_links += ARRAY_SIZE(msm_common_ultrasound_dai_links);
 #endif
 
-#if IS_ENABLED(CONFIG_SND_SOC_TFA9874)
+#if IS_ENABLED(CONFIG_SND_SOC_TFA9874) && IS_ENABLED(CONFIG_MACH_XIAOMI_TAOYAO)
 		if (!fe_num_stock) {
 			memcpy(msm_lahaina_dai_links + total_links,
 			       msm_tfa98xx_fe_dai_links,

@@ -8,3 +8,8 @@ obj-$(CONFIG_INPUT_SEC_INPUT) += sec_common_fn.o sec_cmd.o
 
 obj-$(CONFIG_TOUCHSCREEN_STM) += stm_ts.o
 stm_ts-y := stm/stm_i2c.o stm/stm_core.o stm/stm_fn.o stm/stm_fw.o stm/stm_dump.o stm/stm_cmd.o
+
+obj-$(CONFIG_TOUCHSCREEN_SYNAPTICS) += synaptics_ts.o
+synaptics_ts-y := synaptics/synaptics_core.o synaptics/synaptics_interrupt.o \
+		 synaptics/synaptics_fn.o synaptics/synaptics_fw.o \
+		 synaptics/synaptics_dump.o synaptics/synaptics_cmd.o

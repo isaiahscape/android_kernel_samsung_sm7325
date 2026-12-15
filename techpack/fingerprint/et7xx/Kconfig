@@ -25,3 +25,10 @@ config SENSORS_ET7XX
 	  The Egis ET713 under-display optical fingerprint sensor of the
 	  Galaxy A52s 5G ("etspi,et7xx"), with the /dev/esfp0 ioctl
 	  interface of the Egis HAL.
+
+config SENSORS_ET5XX
+	bool "Egis ET5xx side-mounted fingerprint sensor"
+	depends on SENSORS_FINGERPRINT && !SENSORS_ET7XX
+	help
+	  The Egis ET523 sensor on the Galaxy M52 5G. Exposes the
+	  /dev/esfp0 interface used by the Samsung fingerprint HAL.

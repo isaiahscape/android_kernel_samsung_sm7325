@@ -50,3 +50,9 @@ config TOUCHSCREEN_STM
 	  stm_ts: the STMicroelectronics FTS5CU56A touch controller of the
 	  Galaxy A52s 5G on I2C ("stm,stm_ts"), with firmware update, AOD,
 	  single tap and FOD press events, and the Samsung factory commands.
+
+config TOUCHSCREEN_SYNAPTICS
+	tristate "Synaptics S3908 touchscreen (I2C)"
+	depends on I2C && INPUT_SEC_INPUT
+	help
+	  Build the Synaptics touch controller used on the Galaxy M52 5G.

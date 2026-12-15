@@ -26,6 +26,14 @@ config MACH_SAMSUNG_A52SXQ
 	  This adds support for Samsung Galaxy A52s 5G (SM-A528B, a52sxq)
 	  board.
 
+config MACH_SAMSUNG_M52XQ
+	bool "Support for Samsung Galaxy M52 5G (m52xq) board"
+	depends on ARCH_YUPIK
+	select MACH_SAMSUNG_SM7325
+	select SEC_LOG_BUF
+	help
+	  This adds support for the Samsung Galaxy M52 5G (SM-M526B, m52xq).
+
 config DRV_SAMSUNG
 	bool "Samsung sec device class"
 	depends on MACH_SAMSUNG
@@ -56,5 +64,13 @@ config SEC_REBOOT
 	  reboot and cleared on a power off, and record a kernel panic, so
 	  that a clean reboot boots the system again instead of the upload
 	  mode.
+
+config SEC_LOG_BUF
+	bool "Samsung persistent sec_log console buffer"
+	depends on MACH_SAMSUNG
+	help
+	  sec_log_buf: maps the bootloader-passed sec_log=SIZE@PHYS ring buffer
+	  and registers a console and kmsg dumper so boot and panic logs survive
+	  warm and hard resets for inspection in recovery (/proc/last_kmsg).
 
 endmenu

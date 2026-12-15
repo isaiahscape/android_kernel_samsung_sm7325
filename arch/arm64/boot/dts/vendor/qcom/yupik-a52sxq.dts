@@ -5,7 +5,7 @@
 #include <dt-bindings/arm/msm/msm_ion_ids.h>
 #include "yupik.dtsi"
 #include "yupik-audio.dtsi"
-#include "yupik-a52sxq-reserved-memory.dtsi"
+#include "yupik-sm7325-samsung-reserved-memory.dtsi"
 #include "yupik-ion.dtsi"
 
 / {
