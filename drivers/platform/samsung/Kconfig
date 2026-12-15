@@ -30,9 +30,17 @@ config MACH_SAMSUNG_M52XQ
 	bool "Support for Samsung Galaxy M52 5G (m52xq) board"
 	depends on ARCH_YUPIK
 	select MACH_SAMSUNG_SM7325
-	select SEC_LOG_BUF
 	help
-	  This adds support for the Samsung Galaxy M52 5G (SM-M526B, m52xq).
+	  This adds support for Samsung Galaxy M52 5G (SM-M526B, m52xq)
+	  board.
+
+config MACH_SAMSUNG_A73XQ
+	bool "Support for Samsung Galaxy A73 5G (a73xq) board"
+	depends on ARCH_YUPIK
+	select MACH_SAMSUNG_SM7325
+	help
+	  This adds support for Samsung Galaxy A73 5G (SM-A736B, a73xq)
+	  board.
 
 config DRV_SAMSUNG
 	bool "Samsung sec device class"
