@@ -207,6 +207,18 @@ void kgsl_pwrscale_tz_enable(struct kgsl_device *device)
 	}
 }
 
+static unsigned long kgsl_pwrctrl_active_freq_lockless(struct kgsl_pwrctrl *pwr)
+{
+	unsigned int level = READ_ONCE(pwr->active_pwrlevel);
+
+	if (level >= pwr->num_pwrlevels)
+		level = pwr->default_pwrlevel;
+	if (level >= KGSL_MAX_PWRLEVELS)
+		return 0;
+
+	return pwr->pwrlevels[level].gpu_freq;
+}
+
 /*
  * kgsl_devfreq_target - devfreq_dev_profile.target callback
  * @dev: see devfreq.h
@@ -223,16 +235,17 @@ static int kgsl_devfreq_target(struct device *dev, unsigned long *freq, u32 flag
 {
 	struct kgsl_device *device = dev_get_drvdata(dev);
 	struct kgsl_pwrctrl *pwr;
+	struct kgsl_pwrscale *pwrscale;
 	int level;
 	unsigned int i;
 	unsigned long cur_freq, rec_freq;
-	struct kgsl_pwrscale *pwrscale = &device->pwrscale;
 
 	if (device == NULL)
 		return -ENODEV;
 	if (freq == NULL)
 		return -EINVAL;
 
+	pwrscale = &device->pwrscale;
 	if (!pwrscale->devfreq_enabled) {
 		/*
 		 * When we try to use performance governor, this function
@@ -249,6 +262,11 @@ static int kgsl_devfreq_target(struct device *dev, unsigned long *freq, u32 flag
 	pwr = &device->pwrctrl;
 
 	rec_freq = *freq;
+	cur_freq = kgsl_pwrctrl_active_freq_lockless(pwr);
+	if (rec_freq == cur_freq) {
+		*freq = cur_freq;
+		return 0;
+	}
 
 	kgsl_mutex_lock(&device->mutex);
 	cur_freq = kgsl_pwrctrl_active_freq(pwr);
@@ -377,12 +395,15 @@ static int kgsl_devfreq_get_dev_status(struct device *dev,
 static int kgsl_devfreq_get_cur_freq(struct device *dev, unsigned long *freq)
 {
 	struct kgsl_device *device = dev_get_drvdata(dev);
-	struct kgsl_pwrscale *pwrscale = &device->pwrscale;
+	struct kgsl_pwrscale *pwrscale;
 
 	if (device == NULL)
 		return -ENODEV;
 	if (freq == NULL)
 		return -EINVAL;
+
+	pwrscale = &device->pwrscale;
+	*freq = kgsl_pwrctrl_active_freq_lockless(&device->pwrctrl);
 
 	if (device->host_based_dcvs && !pwrscale->devfreq_enabled) {
 		/*
@@ -397,10 +418,6 @@ static int kgsl_devfreq_get_cur_freq(struct device *dev, unsigned long *freq)
 			return 0;
 		return -EPROTO;
 	}
-
-	kgsl_mutex_lock(&device->mutex);
-	*freq = kgsl_pwrctrl_active_freq(&device->pwrctrl);
-	kgsl_mutex_unlock(&device->mutex);
 
 	return 0;
 }
@@ -483,6 +500,22 @@ static int kgsl_busmon_target(struct device *dev, unsigned long *freq, u32 flags
 	if (!pwr->bus_control)
 		return 0;
 
+	level = READ_ONCE(pwr->active_pwrlevel);
+	if (level < pwr->num_pwrlevels) {
+		int bus_mod = READ_ONCE(pwr->bus_mod);
+
+		pwr_level = &pwr->pwrlevels[level];
+		if (!READ_ONCE(device->pwrscale.bus_profile.flag) &&
+		    READ_ONCE(pwr->bus_ab_mbytes) ==
+		    READ_ONCE(device->pwrscale.bus_profile.ab_mbytes) &&
+		    (int)pwr_level->bus_freq + bus_mod >= (int)pwr_level->bus_min &&
+		    (int)pwr_level->bus_freq + bus_mod <= (int)pwr_level->bus_max &&
+		    ((READ_ONCE(pwr->thermal_pwrlevel) != pwr->num_pwrlevels - 1 &&
+		      READ_ONCE(pwr->pmqos_max_pwrlevel) != pwr->num_pwrlevels - 1) ||
+		     pwr->num_pwrlevels == 1))
+			return 0;
+	}
+
 	kgsl_mutex_lock(&device->mutex);
 	level = pwr->active_pwrlevel;
 	pwr_level = &pwr->pwrlevels[level];
@@ -535,6 +568,14 @@ static int kgsl_busmon_target(struct device *dev, unsigned long *freq, u32 flags
 
 static int kgsl_busmon_get_cur_freq(struct device *dev, unsigned long *freq)
 {
+	struct kgsl_device *device = dev_get_drvdata(dev);
+
+	if (!device)
+		return -ENODEV;
+	if (!freq)
+		return -EINVAL;
+
+	*freq = kgsl_pwrctrl_active_freq_lockless(&device->pwrctrl);
 	return 0;
 }
 
@@ -558,6 +599,8 @@ static void pwrscale_busmon_create(struct kgsl_device *device,
 	bus_profile->profile.target = kgsl_busmon_target;
 	bus_profile->profile.get_dev_status = kgsl_busmon_get_dev_status;
 	bus_profile->profile.get_cur_freq = kgsl_busmon_get_cur_freq;
+	bus_profile->profile.initial_freq =
+		pwr->pwrlevels[pwr->default_pwrlevel].gpu_freq;
 
 	bus_profile->profile.max_state = pwr->num_pwrlevels;
 	bus_profile->profile.freq_table = table;
@@ -804,13 +847,28 @@ static void kgsl_pwrscale_tz_init(struct kgsl_device *device, struct platform_de
 	pwrscale->devfreq_notify_worker = kthread_create_worker(0, "kgsl_devfreq_notifier");
 	if (IS_ERR(pwrscale->devfreq_notify_worker)) {
 		ret = PTR_ERR(pwrscale->devfreq_notify_worker);
+		pwrscale->devfreq_notify_worker = NULL;
+		destroy_workqueue(pwrscale->devfreq_wq);
+		pwrscale->devfreq_wq = NULL;
+		device->pwrscale.enabled = false;
 		dev_err(device->dev, "Failed to create devfreq notify worker ret: %d\n", ret);
 		return;
 	}
 
+	INIT_WORK(&pwrscale->devfreq_suspend_ws, do_devfreq_suspend);
+	INIT_WORK(&pwrscale->devfreq_resume_ws, do_devfreq_resume);
+	kthread_init_work(&pwrscale->devfreq_notify_work, do_devfreq_notify);
+	sched_set_fifo(pwrscale->devfreq_notify_worker->task);
+	pwrscale->next_governor_call = ktime_add_us(ktime_get(),
+			KGSL_GOVERNOR_CALL_INTERVAL);
+
 	ret = msm_adreno_tz_init();
 	if (ret) {
 		dev_err(device->dev, "Failed to add adreno tz governor: %d\n", ret);
+		kthread_destroy_worker(pwrscale->devfreq_notify_worker);
+		pwrscale->devfreq_notify_worker = NULL;
+		destroy_workqueue(pwrscale->devfreq_wq);
+		pwrscale->devfreq_wq = NULL;
 		device->pwrscale.enabled = false;
 		return;
 	}
@@ -819,28 +877,26 @@ static void kgsl_pwrscale_tz_init(struct kgsl_device *device, struct platform_de
 			governor, &adreno_tz_data);
 	if (IS_ERR_OR_NULL(devfreq)) {
 		device->pwrscale.enabled = false;
-		ret = PTR_ERR(devfreq);
+		ret = devfreq ? PTR_ERR(devfreq) : -EINVAL;
 		msm_adreno_tz_exit();
+		kthread_destroy_worker(pwrscale->devfreq_notify_worker);
+		pwrscale->devfreq_notify_worker = NULL;
+		destroy_workqueue(pwrscale->devfreq_wq);
+		pwrscale->devfreq_wq = NULL;
 		dev_err(device->dev, "Failed to add devfreq device for %s governor: %d\n",
 			governor, ret);
 		return;
 	}
 
-	pwrscale->enabled = true;
 	pwrscale->devfreqptr = devfreq;
+	smp_wmb();
+	pwrscale->enabled = true;
 
 	if (adreno_tz_data.bus.num)
 		pwrscale_busmon_create(device, pdev, pwrscale->freq_table);
 
 	WARN_ON(sysfs_create_link(&device->dev->kobj,
 			&devfreq->dev.kobj, "devfreq"));
-
-	INIT_WORK(&pwrscale->devfreq_suspend_ws, do_devfreq_suspend);
-	INIT_WORK(&pwrscale->devfreq_resume_ws, do_devfreq_resume);
-	kthread_init_work(&pwrscale->devfreq_notify_work, do_devfreq_notify);
-	sched_set_fifo(pwrscale->devfreq_notify_worker->task);
-	pwrscale->next_governor_call = ktime_add_us(ktime_get(),
-			KGSL_GOVERNOR_CALL_INTERVAL);
 }
 
 void kgsl_pwrscale_init(struct kgsl_device *device, struct platform_device *pdev)

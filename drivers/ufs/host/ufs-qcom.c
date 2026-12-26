@@ -456,6 +456,8 @@ out:
 	return -ENOMEM;
 }
 
+static void ufs_qcom_set_affinity_hint(struct ufs_hba *hba, bool prime);
+
 static inline void cancel_dwork_unvote_cpufreq(struct ufs_hba *hba)
 {
 	struct ufs_qcom_host *host = ufshcd_get_variant(hba);
@@ -477,6 +479,8 @@ static inline void cancel_dwork_unvote_cpufreq(struct ufs_hba *hba)
 	if (host->dbg_en)
 		trace_ufs_set_storage_boost(STORAGE_BOOST_DISABLE);
 #endif
+	if (host->irq_affinity_support && atomic_xchg(&host->hi_pri_en, 0))
+		ufs_qcom_set_affinity_hint(hba, false);
 
 	if (!host->cpufreq_qos_ready || !host->cur_freq_vote)
 		return;
@@ -1580,11 +1584,13 @@ static int ufs_qcom_mod_min_cpufreq(unsigned int cpu, s32 new_val)
 	int ret = 0;
 	struct freq_qos_request *qos_req;
 
+	if (cpu >= nr_cpu_ids)
+		return -EINVAL;
+
 	cpus_read_lock();
-	if (cpu_online(cpu)) {
-		qos_req = &per_cpu(qos_min_req, cpu);
+	qos_req = &per_cpu(qos_min_req, cpu);
+	if (freq_qos_request_active(qos_req))
 		ret = freq_qos_update_request(qos_req, new_val);
-	}
 	cpus_read_unlock();
 	return ret;
 }
@@ -4136,7 +4142,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 
 	err = ufs_qcom_ice_init(host);
 	if (err)
-		goto out_variant_clear;
+		goto out_disable_parent_vreg;
 
 	/*
 	 * Instantiate crypto capabilities for wrapped keys.
@@ -4175,6 +4181,8 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	ufs_qcom_populate_cluster_info(hba);
 	ufs_qcom_qos_init(hba);
 	ufs_qcom_parse_irq_affinity(hba);
+	if (host->irq_affinity_support)
+		ufs_qcom_set_affinity_hint(hba, false);
 	ufs_qcom_ber_mon_init(hba);
 	ufs_qcom_storage_boost_param_init(hba);
 	host->ufs_ipc_log_ctx = ipc_log_context_create(UFS_QCOM_MAX_LOG_SZ,
@@ -4837,17 +4845,22 @@ int ufs_qcom_testbus_config(struct ufs_qcom_host *host)
 	int reg;
 	int offset;
 	u32 mask = TEST_BUS_SUB_SEL_MASK;
-	unsigned long flags;
+	unsigned long flags = 0;
 	struct ufs_hba *hba;
+	bool lock;
 
 	if (!host)
 		return -EINVAL;
 	hba = host->hba;
-	if (in_task())
+	lock = in_task();
+	if (lock)
 		spin_lock_irqsave(hba->host->host_lock, flags);
 
-	if (!ufs_qcom_testbus_cfg_is_ok(host))
+	if (!ufs_qcom_testbus_cfg_is_ok(host)) {
+		if (lock)
+			spin_unlock_irqrestore(hba->host->host_lock, flags);
 		return -EPERM;
+	}
 
 	switch (host->testbus.select_major) {
 	case TSTBUS_UAWM:
@@ -4907,7 +4920,7 @@ int ufs_qcom_testbus_config(struct ufs_qcom_host *host)
 	}
 	mask <<= offset;
 
-	if (in_task())
+	if (lock)
 		spin_unlock_irqrestore(hba->host->host_lock, flags);
 
 	ufshcd_rmwl(host->hba, TEST_BUS_SEL,
@@ -5256,16 +5269,16 @@ static void ufs_qcom_config_scaling_param(struct ufs_hba *hba,
 	struct device *dev = hba->dev;
 	struct device_node *np = dev->of_node;
 
-	p->polling_ms = 5;
+	p->polling_ms = 25;
 	p->timer = DEVFREQ_TIMER_DELAYED;
 	d->upthreshold = 15;
-	d->downdifferential = 10;
+	d->downdifferential = 13;
 
 	of_property_read_u32(np, "qcom,devfreq_polling_ms", &p->polling_ms);
 	of_property_read_u32(np, "qcom,devfreq_upthreshold", &d->upthreshold);
 	of_property_read_u32(np, "qcom,devfreq_downdifferential", &d->downdifferential);
 
-	hba->clk_scaling.suspend_on_no_request = true;
+	hba->clk_scaling.suspend_on_no_request = false;
 }
 
 #else
@@ -6263,6 +6276,9 @@ static void ufs_qcom_hook_send_uic_command(void *param, struct ufs_hba *hba,
 	unsigned int a, b, c, cmd;
 	char ch;
 
+	if (!host->dbg_en && !host->ufs_ipc_log_ctx)
+		return;
+
 	if (str_t == UFS_CMD_SEND) {
 		a = ucmd->argument1;
 		b = ucmd->argument2;
@@ -6284,12 +6300,6 @@ static void ufs_qcom_hook_send_uic_command(void *param, struct ufs_hba *hba,
 	}
 	ufs_qcom_log_str(host, "%c,%x,%x,%x,%x\n",
 				ch, cmd, a, b, c);
-}
-
-static void ufs_qcom_hook_send_tm_command(void *param, struct ufs_hba *hba,
-					int tag, int str)
-{
-
 }
 
 static void ufs_qcom_hook_check_int_errors(void *param, struct ufs_hba *hba,
@@ -6317,8 +6327,6 @@ static void ufs_qcom_register_hooks(void)
 				ufs_qcom_hook_compl_command, NULL);
 	register_trace_android_vh_ufs_send_uic_command(
 				ufs_qcom_hook_send_uic_command, NULL);
-	register_trace_android_vh_ufs_send_tm_command(
-				ufs_qcom_hook_send_tm_command, NULL);
 	register_trace_android_vh_ufs_check_int_errors(
 				ufs_qcom_hook_check_int_errors, NULL);
 }

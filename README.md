@@ -51,6 +51,7 @@ Primary build outputs for the Galaxy A52s 5G:
 - Base SoC DTB (`vendor_boot`): `out/arch/arm64/boot/dts/vendor/qcom/yupik-a52sxq.dtb`
 - Board DTBO (`dtbo`): `out/arch/arm64/boot/dts/vendor/qcom/a52sxq-sm7325-overlay.dtbo`
 - First-stage `vendor_boot` module resolver: [`scripts/gen_vendor_boot_modules.py`](scripts/gen_vendor_boot_modules.py)
+- Userspace UAPI headers (`make headers_install`): exports core and Qualcomm `techpack` UAPI headers (`LA.UM.9.14` / `lahaina` ABI) directly for inline AOSP/LineageOS builds without a separate `msm-5.4` header tree
 
 The Samsung bootloader takes the base DTB only with its symbols (`-@`) and matches the board DTBO by `qcom,board-id = <0x22 N>`, where `N` may not be higher than the phone's hardware revision.
 

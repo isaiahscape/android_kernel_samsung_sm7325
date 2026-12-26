@@ -20,7 +20,7 @@ SOFT_EXCLUDE = [
     "kheaders.ko", "efivarfs.ko", "open-dice.ko", "pretimeout_dump.ko",
     "pstore_blk.ko", "pstore_zone.ko", "snd-hda-codec-hdmi.ko",
     "snd-soc-audio-graph-card.ko", "snd-soc-simple-card-utils.ko",
-    "gnss.ko", "cctrng.ko", "*_test.ko", "*-test.ko", "lvstest.ko",
+    "gnss.ko", "cctrng.ko", "rust_binder.ko", "*_test.ko", "*-test.ko", "lvstest.ko",
 ]
 
 # Optional on-demand modules shipped in lib/modules/<release>/ without first-stage
@@ -44,7 +44,7 @@ REQUIRED_MODULES = [
     "spi-msm-geni", "i2c-msm-geni", "dwc3-msm", "phy-msm-ssusb-qmp",
     "phy-msm-snps-hs", "adsp_loader_dlkm", "cdsp-loader", "qcom-dcvs", "bwmon",
     "videocc-sc7280", "qnoc-yupik", "msm-vidc", "qrtr", "ion_core",
-    "msm_ion_heaps",
+    "msm_ion_heaps", "zram",
 ]
 
 BOARD_REQUIRED_MODULES = {
@@ -83,9 +83,9 @@ QMI_CLIENTS = [
 SOFT_PRE_EDGES = {
     "adsp_loader_dlkm": ["qcom_q6v5_pas", "arm_smmu", "clk_rpmh", "qcom_rpmh", "smp2p"],
     "cdsp_loader": ["qcom_q6v5_pas", "arm_smmu", "clk_rpmh", "qcom_rpmh", "smp2p"],
-    "dwc3_msm": ["phy_generic", "phy_msm_snps_hs", "phy_msm_ssusb_qmp", "ucsi_glink"],
-    "msm_vidc": ["videocc_yupik", "arm_smmu", "icc_bcm_voter"],
-    "ufs_qcom": ["phy_qcom_ufs_qmp_v4", "qcom_rpmh", "icc_bcm_voter"],
+    "dwc3_msm": ["phy_generic", "phy_msm_snps_hs", "phy_msm_ssusb_qmp", "ucsi_qti_glink"],
+    "msm_vidc": ["videocc_sc7280", "arm_smmu", "icc_bcm_voter"],
+    "ufs_qcom": ["phy_qcom_ufs", "phy_qcom_ufs_qmp_v4_yupik", "qcom_rpmh", "icc_bcm_voter"],
     "memlat": ["qcom_dcvs"],
     "tx_macro_dlkm": ["pinctrl_lpi_dlkm", "pinctrl_wcd_dlkm"],
     "rx_macro_dlkm": ["pinctrl_lpi_dlkm", "pinctrl_wcd_dlkm"],

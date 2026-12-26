@@ -885,7 +885,7 @@ static void verity_submit_prefetch(struct dm_verity *v, struct dm_verity_io *io,
 	unsigned int n_blocks = io->n_blocks;
 	struct dm_verity_prefetch_work *pw;
 
-	if (v->levels <= 1 || !READ_ONCE(dm_verity_prefetch_cluster))
+	if (v->levels <= 1)
 		return;
 
 	if (v->validated_blocks) {
@@ -1814,7 +1814,9 @@ static int verity_ctr(struct dm_target *ti, unsigned int argc, char **argv)
 	 * will fall-back to using it for error handling (or if the bufio cache
 	 * doesn't have required hashes).
 	 */
-	v->verify_wq = alloc_workqueue("kverityd", WQ_MEM_RECLAIM | WQ_HIGHPRI, 0);
+	v->verify_wq = alloc_workqueue("kverityd",
+				       WQ_MEM_RECLAIM | WQ_HIGHPRI | WQ_UNBOUND,
+				       0);
 	if (!v->verify_wq) {
 		ti->error = "Cannot allocate workqueue";
 		r = -ENOMEM;
